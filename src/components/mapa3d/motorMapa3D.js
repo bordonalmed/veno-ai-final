@@ -1407,12 +1407,13 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   const gCoag = new T.SphereGeometry(1, 40, 28); { const p = gCoag.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.09 * Math.sin(x * 7 + y * 3) * Math.cos(z * 6 - y * 2); p.setXYZ(i, x * k, y, z * k); } gCoag.computeVertexNormals(); }
   const coagulo = new T.Mesh(gCoag, new T.MeshStandardMaterial({ color: new T.Color(0x5a1018).convertSRGBToLinear(), roughness: 0.85 })); coagulo.visible = false; cenaV.add(coagulo);
   if (BRACO && $('rPe')) $('rPe').textContent = '↓ mão';
-  if (CAROT && $('rPe')) $('rPe').textContent = '↓ cabeça';
+  if (CAROT && $('rPe') && $('rCor')) { $('rCor').textContent = '↓ coração'; $('rPe').textContent = '↑ cabeça'; } // carótidas: vista do vaso de ponta-cabeça (cabeça em cima, como o sangue sobe)
   if (AORTA && $('rPe')) $('rPe').textContent = '↓ pernas';
   if (FAV && $('rPe') && $('rCor')) { $('rCor').textContent = '↑ anastomose'; $('rPe').textContent = '↓ coração'; } // na FAV o sangue vai da anastomose para o coração
 
   // ---------- câmeras e navegação: perna -> veia -> por dentro ----------
   cam.alvoY = 0;
+  const VIRA = CAROT ? -1 : 1; // nas carótidas a vista do vaso fica invertida: cabeça em cima, coração embaixo
   const EIXO_Z = new T.Vector3(0, 0, 1), dirTmp = new T.Vector3(), guia = new T.PerspectiveCamera(), alvoPos = new T.Vector3(), alvoOlhar = new T.Vector3(), cima = new T.Vector3();
   function posiciona(suave) {
     const k = suave ? 0.12 : 1;
@@ -1428,7 +1429,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
       camP3.position.lerp(alvoPos, k); camP3.quaternion.slerp(guia.quaternion, k); return;
     }
     if (st.nivel === 'veia') {
-      alvoPos.set(cam.dist * Math.sin(cam.pol) * Math.sin(cam.az), cam.dist * Math.cos(cam.pol), cam.dist * Math.sin(cam.pol) * Math.cos(cam.az)); cima.set(0, 1, 0);
+      alvoPos.set(cam.dist * Math.sin(cam.pol) * Math.sin(cam.az), cam.dist * Math.cos(cam.pol), cam.dist * Math.sin(cam.pol) * Math.cos(cam.az)); cima.set(0, VIRA, 0);
       if (junc.on && !ARTERIAL) { alvoPos.applyAxisAngle(EIXO_Z, J_ANG); cima.applyAxisAngle(EIXO_Z, J_ANG); alvoOlhar.set(2.2, cam.alvoY + 4.2, 0); } else alvoOlhar.set(0, cam.alvoY, 0);
       alvoPos.add(alvoOlhar);
     }
@@ -1477,13 +1478,13 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   const Y_TOPO = AORTA ? 2.45 : CAROT ? 3.1 : 4.4, COMP_PERNA = AORTA ? 5.1 : CAROT ? 5.6 : 8.9;
   function rolagem() {
     if (st.nivel === 'perna') { const vis = 0.828 * camP.dist, livre = COMP_PERNA - vis; return { frac: clamp(vis / COMP_PERNA, 0.1, 1), pos: livre > 0.05 ? clamp((Y_TOPO - vis / 2 - camP.alvo.y) / livre, 0, 1) : 0, livre: livre > 0.05 }; }
-    if (st.nivel === 'veia') { const vis = 1.04 * cam.dist, livre = L - vis; return { frac: clamp(vis / L, 0.1, 1), pos: livre > 0.05 ? clamp((L / 2 - vis / 2 - cam.alvoY) / livre, 0, 1) : 0, livre: livre > 0.05 }; }
+    if (st.nivel === 'veia') { const vis = 1.04 * cam.dist, livre = L - vis; const p = livre > 0.05 ? clamp((L / 2 - vis / 2 - cam.alvoY) / livre, 0, 1) : 0; return { frac: clamp(vis / L, 0.1, 1), pos: VIRA < 0 ? 1 - p : p, livre: livre > 0.05 }; }
     return { frac: 0.14, pos: clamp((topoDentro() - cam.inY) / (topoDentro() - fundoDentro()), 0, 1), livre: true };
   }
   function rolaPara(pos) {
     pos = clamp(pos, 0, 1);
     if (st.nivel === 'perna') { const vis = 0.828 * camP.dist, livre = COMP_PERNA - vis; if (livre > 0.05) { camP.alvo.y = Y_TOPO - vis / 2 - pos * livre; alvoMarca.visible = false; } }
-    else if (st.nivel === 'veia') { const vis = 1.04 * cam.dist, livre = L - vis; if (livre > 0.05) cam.alvoY = L / 2 - vis / 2 - pos * livre; }
+    else if (st.nivel === 'veia') { const vis = 1.04 * cam.dist, livre = L - vis; if (livre > 0.05) cam.alvoY = L / 2 - vis / 2 - (VIRA < 0 ? 1 - pos : pos) * livre; }
     else cam.inY = topoDentro() - pos * (topoDentro() - fundoDentro());
   }
   // mantém a vista dentro da altura da perna (e centrada quando a perna inteira cabe na tela)
@@ -1493,7 +1494,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   }
   function arrastaVertical(dyPx) { // conteúdo acompanha o dedo
     if (st.nivel === 'perna') { camP.alvo.y += dyPx * 0.828 * camP.dist / Hh; alvoMarca.visible = false; limitaAlvo(); }
-    else if (st.nivel === 'veia') { cam.alvoY += dyPx * 1.04 * cam.dist / Hh; limitaAlvo(); }
+    else if (st.nivel === 'veia') { cam.alvoY += VIRA * dyPx * 1.04 * cam.dist / Hh; limitaAlvo(); }
     else cam.inY = clamp(cam.inY + dyPx * 0.02, fundoDentro(), topoDentro());
   }
   const barraR = $('rolagem'), polegar = $('polegar'); let pegaR = null;
@@ -1594,7 +1595,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
     if (dedos.size === 1 && (e.shiftKey || (e.buttons & 2))) arrastaVertical(dy);
     else if (dedos.size === 1) {
       if (st.nivel === 'perna') { soltaFace(); camP.az -= dx * 0.008; camP.pol = clamp(camP.pol - dy * 0.006, 0.35, 2.75); }
-      else if (st.nivel === 'veia') { cam.az -= dx * 0.008; cam.pol = clamp(cam.pol - dy * 0.006, 0.3, 2.84); }
+      else if (st.nivel === 'veia') { cam.az -= VIRA * dx * 0.008; cam.pol = clamp(cam.pol - VIRA * dy * 0.006, 0.3, 2.84); }
       else { cam.tx = clamp(cam.tx + dx * 0.004, -1.5, 1.5); cam.tz = clamp(cam.tz - dy * 0.004, -1.5, 1.5); }
     } else if (dedos.size === 2) { const [a, b] = Array.from(dedos.values()), dist = Math.hypot(a.x - b.x, a.y - b.y); if (pinca > 0 && dist > 0) { const m = ndc({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }); aproxima(dist / pinca, m[0], m[1]); } pinca = dist; const meio = (a.y + b.y) / 2; if (pincaMeio !== null) arrastaVertical(meio - pincaMeio); pincaMeio = meio; const meioX = (a.x + b.x) / 2; if (caneta && pincaMeioX !== null && st.nivel === 'perna') { soltaFace(); camP.az -= (meioX - pincaMeioX) * 0.008; } pincaMeioX = meioX; }
   });
