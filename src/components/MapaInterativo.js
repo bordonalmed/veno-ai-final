@@ -17,6 +17,9 @@ import {
   corStatusProfundo,
   fitaVeiaSimples,
   posicaoPerfurante,
+  espelharAnterior,
+  espelharSpineAnterior,
+  dentroDaPerna,
   trianguloPontos,
   PERFURANTE_TRIANGULO_RAIO,
 } from "../utils/vascularMapping";
@@ -162,6 +165,11 @@ export function VarizLegendaIcone({ tipo }) {
 // vista, cada um na faixa livre entre o contorno da perna e as veias
 // (conferido em vascularMapping.test.js).
 export const VARIZ_ESCALA = 0.7;
+// Vista anterior: as veias espelhadas dentro do contorno (safena magna medial).
+const VSM_ANT = espelharSpineAnterior(VSM_SPINE);
+const FEMORAL_ANT = espelharSpineAnterior(FEMORAL_TRUNK_SPINE);
+const PROFUNDA_ANT = espelharSpineAnterior(FEMORAL_PROFUNDA_SPINE);
+
 export const VARIZ_SPOTS = [
   { regiao: "antCoxaProximal", view: "medial", x: 157, y: 95 },
   { regiao: "antCoxaMedia", view: "medial", x: 140.5, y: 175 },
@@ -270,6 +278,16 @@ export function DesenhoMMIIVenoso({
     const r = pt.matrixTransform(matriz.inverse());
     return [Math.round(r.x * 10) / 10, Math.round(r.y * 10) / 10];
   }
+  // o traço nunca sai da silhueta da perna (margem = metade da espessura + 1)
+  const margemTraco = (tipo) => (TRACO_LARGURA[tipo] || 3) / 2 + 1;
+  function pontoNaPerna(e, vista, tipo) {
+    const pt = pontoNoDesenho(e);
+    if (!pt) return null;
+    const [x, y] = dentroDaPerna(vista, pt[0], pt[1], margemTraco(tipo));
+    return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+  }
+  // traços antigos (salvos antes desta trava) também aparecem dentro da perna
+  const naPerna = (t) => t.pts.map(([x, y]) => dentroDaPerna(t.vista, x, y, margemTraco(t.tipo)));
   function terminarTraco() {
     const t = tracoRef.current;
     tracoRef.current = null;
@@ -283,7 +301,7 @@ export function DesenhoMMIIVenoso({
         x={0} y={-VIEW_TY} width={300} height={VIEW_H} fill="#fff" fillOpacity={0.001}
         style={{ touchAction: "none", cursor: "crosshair" }}
         onPointerDown={(e) => {
-          const pt = pontoNoDesenho(e);
+          const pt = pontoNaPerna(e, vista, ferramenta);
           if (!pt) return;
           e.preventDefault();
           try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { /* navegador sem suporte */ }
@@ -293,7 +311,7 @@ export function DesenhoMMIIVenoso({
         onPointerMove={(e) => {
           const t = tracoRef.current;
           if (!t || t.vista !== vista) return;
-          const pt = pontoNoDesenho(e);
+          const pt = pontoNaPerna(e, vista, t.tipo);
           if (!pt) return;
           const [ux, uy] = t.pts[t.pts.length - 1];
           if (Math.hypot(pt[0] - ux, pt[1] - uy) < 1.5) return;
@@ -310,10 +328,10 @@ export function DesenhoMMIIVenoso({
       <>
         {tracos.map((t, i) => (t.vista === vista ? (
           <g key={`traco-${i}`}>
-            <path d={caminhoTraco(t.pts)} fill="none" stroke={VARIZ_CORES[t.tipo]} strokeWidth={TRACO_LARGURA[t.tipo]} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+            <path d={caminhoTraco(naPerna(t))} fill="none" stroke={VARIZ_CORES[t.tipo]} strokeWidth={TRACO_LARGURA[t.tipo]} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
             {apagando && (
               <path
-                d={caminhoTraco(t.pts)} fill="none" stroke="#000" strokeOpacity={0.001} strokeWidth={14} strokeLinecap="round"
+                d={caminhoTraco(naPerna(t))} fill="none" stroke="#000" strokeOpacity={0.001} strokeWidth={14} strokeLinecap="round"
                 style={{ cursor: "pointer" }}
                 onClick={() => onTracosChange(tracos.filter((_, j) => j !== i))}
               />
@@ -337,16 +355,17 @@ export function DesenhoMMIIVenoso({
   const mx = (x) => (mirrored ? 300 - x : x);
 
   // ---- Vista MEDIAL: JSF + Safena Magna + Femoral Comum/Superficial/Profunda ----
+  // (veias espelhadas dentro do contorno: safena magna no lado medial; ver espelharAnterior)
   const magnaResult = construirSegmentosVeia({
-    spine: VSM_SPINE, half: VSM_HALF, landmark: LANDMARK_MAGNA,
+    spine: VSM_ANT, half: VSM_HALF, landmark: LANDMARK_MAGNA,
     status: s["Safena Magna"], ini: m.inicio, fim: m.fim, iniVal: m.inicio_valor, fimVal: m.fim_valor, restante: m.restante,
   });
-  const magnaHitD = fitaVeiaSimples(VSM_SPINE, VSM_HALF, LANDMARK_MAGNA.top, LANDMARK_MAGNA.tornozelo);
+  const magnaHitD = fitaVeiaSimples(VSM_ANT, VSM_HALF, LANDMARK_MAGNA.top, LANDMARK_MAGNA.tornozelo);
   const jsfCor = CORES[s["JSF"]] || CORES["pérvia e competente"];
 
-  const comumD = fitaVeiaSimples(FEMORAL_TRUNK_SPINE, FEMORAL_TRUNK_HALF, FEMORAL_COMUM_TOPO, FEMORAL_COMUM_FIM);
-  const superficialD = fitaVeiaSimples(FEMORAL_TRUNK_SPINE, FEMORAL_TRUNK_HALF, FEMORAL_COMUM_FIM, LANDMARK_MAGNA.joelho);
-  const profundaFemD = fitaVeiaSimples(FEMORAL_PROFUNDA_SPINE, FEMORAL_PROFUNDA_HALF, FEMORAL_PROFUNDA_SPINE[0][1], FEMORAL_PROFUNDA_SPINE[FEMORAL_PROFUNDA_SPINE.length - 1][1]);
+  const comumD = fitaVeiaSimples(FEMORAL_ANT, FEMORAL_TRUNK_HALF, FEMORAL_COMUM_TOPO, FEMORAL_COMUM_FIM);
+  const superficialD = fitaVeiaSimples(FEMORAL_ANT, FEMORAL_TRUNK_HALF, FEMORAL_COMUM_FIM, LANDMARK_MAGNA.joelho);
+  const profundaFemD = fitaVeiaSimples(PROFUNDA_ANT, FEMORAL_PROFUNDA_HALF, PROFUNDA_ANT[0][1], PROFUNDA_ANT[PROFUNDA_ANT.length - 1][1]);
 
   // ---- Vista POSTERIOR: JSP + Veia Poplítea + Safena Parva + panturrilha ----
   const parvaResult = construirSegmentosVeia({
@@ -370,7 +389,7 @@ export function DesenhoMMIIVenoso({
     .map((perf, idx) => {
       const pos = posicaoPerfurante(perf.segmento, perf.valor);
       if (!pos) return null;
-      return { x: pos.x, y: pos.y + idx * 12 };
+      return { x: espelharAnterior(pos.x, pos.y), y: pos.y + idx * 12 };
     })
     .filter(Boolean);
 
@@ -392,7 +411,7 @@ export function DesenhoMMIIVenoso({
             <path key={i} d={seg.d} fill={seg.tracejado ? "none" : seg.color} stroke={seg.tracejado ? seg.color : "none"} strokeDasharray={seg.tracejado ? "5 5" : undefined} strokeWidth={seg.tracejado ? 2 : undefined} pointerEvents="none" />
           ))}
           {interativo && hitPath(magnaHitD, () => selecionar("superficial", "Safena Magna"), "superficial:Safena Magna", chaveAtiva)}
-          <circle cx={VSM_SPINE[0][0]} cy={VSM_SPINE[0][1]} r={8} fill={jsfCor} stroke="#fff" strokeWidth={1.5} style={clicavel} onClick={() => selecionar("superficial", "JSF")} />
+          <circle cx={VSM_ANT[0][0]} cy={VSM_ANT[0][1]} r={8} fill={jsfCor} stroke="#fff" strokeWidth={1.5} style={clicavel} onClick={() => selecionar("superficial", "JSF")} />
           {perfMarkers.map((mk, i) => (
             <polygon key={i} points={trianguloPontos(mk.x, mk.y, PERFURANTE_TRIANGULO_RAIO)} fill={CORES["pérvia e incompetente"]} stroke="#fff" strokeWidth={1.3} strokeLinejoin="round" />
           ))}
@@ -405,9 +424,10 @@ export function DesenhoMMIIVenoso({
           {desenharTracos(VISTA_DA_COLUNA.medial)}
           {camadaDesenho(VISTA_DA_COLUNA.medial)}
         </g>
+        {/* as veias da anterior estão espelhadas dentro do contorno (safena magna medial): femoral à direita, VSM à esquerda no desenho nativo */}
         <text x={mx(212.7)} y={40} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>JSF</text>
-        <text x={mx(111)} y={95} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>Femoral</text>
-        <text x={mx(187)} y={200} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>VSM</text>
+        <text x={mx(189)} y={95} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "end" : "start"}>Femoral</text>
+        <text x={mx(111)} y={200} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>VSM</text>
         <text x={150} y={VIEW_H - VIEW_TY - 8} fontFamily="monospace" fontSize="13" textAnchor="middle" fill="#5c6b78">anterior</text>
       </g>
 

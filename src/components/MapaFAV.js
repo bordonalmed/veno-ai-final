@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from "react";
+import React, { lazy, Suspense, useId, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { svgParaImagemDataUrl } from "../utils/svgParaImagem";
 import { criarCurva, pontoEm, fita, linha, fitaFusiforme } from "../utils/curvas";
@@ -47,7 +47,7 @@ const ARCO_PALMAR = criarCurva(P([[76, 566], [80, 596], [92, 606], [104, 596], [
 // Pontos de medida (coordenadas do desenho original, antes de P).
 const POS_SITIO = {
   braquial: [102, 322], radial: [73, 532], ulnar: [111, 532],
-  cefalicaPunho: [62, 556], cefalicaAntebraco: [55, 440], cefalicaCotovelo: [57, 352], cefalicaBraco: [52, 232],
+  cefalicaPunho: [64, 548], cefalicaAntebraco: [55, 440], cefalicaCotovelo: [57, 352], cefalicaBraco: [52, 232],
   basilicaAntebraco: [127, 440], basilicaCotovelo: [128, 342], basilicaBraco: [129, 262],
   intermedia: [90, 357], braquialVeia: [115, 226], axilar: [121, 156],
 };
@@ -176,12 +176,16 @@ export function DesenhoFAV({ lado, extra, onSelecionar, selecionado, width = "10
   // veia escura quando algum ponto dela está trombosado/esclerosado
   const veiaRuim = (nome) => confeccao && Object.entries(VEIA_DO_SITIO).some(([s, v]) => v === nome && sitios[s].situacao && sitios[s].situacao !== "Pérvia");
   const roubo = !confeccao && enx.roubo && enx.status === "Pérvia";
+  const clip = "silfav" + useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${BRACO_W} ${BRACO_H}`} width={width} height={height} style={style}>
       <g transform={mirrored ? `translate(${BRACO_W},0) scale(-1,1)` : undefined}>
         <PadroesStent prefixo="fav" />
+        <clipPath id={clip}><path d={SILHUETA_BRACO} /></clipPath>
         <path d={SILHUETA_BRACO} fill="#f3d9bb" stroke="#a97a4e" strokeWidth={1.5} />
         <path d={CLAVICULA} fill="none" stroke="#c9a27a" strokeWidth={2.2} strokeLinecap="round" opacity={0.7} />
+        {/* nada do desenho sai da silhueta do membro */}
+        <g clipPath={`url(#${clip})`}>
         {CURVAS_BRAQUIAIS.map((c, i) => <path key={i} d={fita(c)} fill={veiaRuim("Veias Braquiais") ? COR_VEIA_RUIM : COR_VEIA} opacity={confeccao ? 0.7 : 0.4} />)}
         {ARTERIAS_DESENHO.map((n) => <path key={n} d={fita(CURVAS_ART[n])} fill={COR_ART.normal} />)}
         <path d={linha(ARCO_PALMAR)} fill="none" stroke="#e8b4ae" strokeWidth={2} />
@@ -193,6 +197,7 @@ export function DesenhoFAV({ lado, extra, onSelecionar, selecionado, width = "10
           <path d={linha(CURVAS_FAV[enx.tipo])} fill="none" stroke={selecionado === "fav" ? "#0eb8d0" : "#000"} strokeOpacity={selecionado === "fav" ? 0.35 : 0.001}
             strokeWidth={16} strokeLinecap="round" style={{ cursor: "pointer" }} onClick={() => onSelecionar("fav")} />
         )}
+        </g>
       </g>
 
       {ROTULOS.map(([txt, lx, ly, nome, tipo]) => {

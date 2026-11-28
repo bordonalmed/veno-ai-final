@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from "react";
+import React, { lazy, Suspense, useId, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { svgParaImagemDataUrl } from "../utils/svgParaImagem";
 import { catmullRom } from "../utils/vascularMapping";
@@ -103,13 +103,16 @@ function Rotulos({ itens, mirrored, selecionada, onSelecionar }) {
 
 function Moldura({ mirrored, children, rodape }) {
   const mx = (x) => (mirrored ? BRACO_W - x : x);
+  const clip = "silbraco" + useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
     <>
       <g transform={mirrored ? `translate(${BRACO_W},0) scale(-1,1)` : undefined}>
+        {/* nada do desenho sai da silhueta do membro */}
+        <clipPath id={clip}><path d={SILHUETA_BRACO} /></clipPath>
         <path d={SILHUETA_BRACO} fill="#f3d9bb" stroke="#a97a4e" strokeWidth={1.5} />
         {/* clavícula (referência) */}
         <path d={CLAVICULA} fill="none" stroke="#c9a27a" strokeWidth={2.2} strokeLinecap="round" opacity={0.7} />
-        {children}
+        <g clipPath={`url(#${clip})`}>{children}</g>
       </g>
       <text x={mx(12)} y={14} fontFamily="sans-serif" fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "end" : "start"}>lateral</text>
       <text x={mx(292)} y={14} fontFamily="sans-serif" fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "start" : "end"}>medial</text>

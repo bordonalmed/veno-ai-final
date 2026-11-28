@@ -102,3 +102,23 @@ describe("construirSegmentosVeia — tromboflebite num trecho", () => {
     expect(r.segments[0].color).toBe(CORES[TROMBO]);
   });
 });
+
+describe("traço de varizes sempre dentro da silhueta da perna", () => {
+  const { dentroDaPerna, bordasAnterior, espelharAnterior } = require("./vascularMapping");
+  it("pontos de fora são trazidos para dentro do contorno, nas duas vistas", () => {
+    for (const vista of ["anterior", "posterior"]) {
+      for (let y = -20; y <= 660; y += 10) {
+        for (const x of [-50, 60, 100, 150, 200, 260, 400]) {
+          const [px, py] = dentroDaPerna(vista, x, y, 3.7);
+          expect(py).toBeGreaterThan(8);
+          expect(py).toBeLessThan(625);
+          if (vista === "anterior") { const [L, R] = bordasAnterior(py); expect(px).toBeGreaterThanOrEqual(L); expect(px).toBeLessThanOrEqual(R); }
+        }
+      }
+    }
+  });
+  it("as veias espelhadas da vista anterior ficam dentro do contorno", () => {
+    const [L, R] = bordasAnterior(200);
+    expect(espelharAnterior(L + 5, 200)).toBeCloseTo(R - 5, 5);
+  });
+});

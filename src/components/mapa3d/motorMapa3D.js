@@ -237,34 +237,34 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   }
   const limA = limites(G.MEDIAL_SILHOUETTE), limP = limites(G.POSTERIOR_SILHOUETTE);
   // Correspondência das faces entre o mapa 2D e a perna 3D (ângulo: 0° lateral, 90° anterior, 180° medial, 270° posterior).
-  // Os dois desenhos do 2D (perna esquerda) têm o lado MEDIAL à direita — no anterior a femoral fica à esquerda
-  // da safena magna, e a magna desce pelo lado direito:
-  //   anterior  -> centro = face anterior (90°), borda direita = medial (180°), borda esquerda = lateral (0°);
-  //   posterior -> centro = face posterior (270°), borda direita = medial (180°), borda esquerda = lateral (360°).
+  // Os contornos do 2D são de perna ESQUERDA (a direita é o espelho), no sistema onde os traços são salvos:
+  //   anterior  (vista de frente) -> centro = face anterior (90°), borda ESQUERDA = medial (180°), borda direita = lateral (0°)
+  //              (as veias do desenho anterior são espelhadas dentro do contorno para a safena magna ficar medial — ver espelharAnterior);
+  //   posterior (vista de costas) -> centro = face posterior (270°), borda direita = medial (180°), borda esquerda = lateral (360°).
   // As bordas têm uma margem para dentro, para o traço nunca sair da perna.
   const MARGEM = 0.12;
-  const kAnt = (ang) => { let d = ang - 90; if (d > 180) d -= 360; if (d < -180) d += 360; return d / 90; };    // +1 medial, -1 lateral
+  const kAnt = (ang) => { let d = ang - 90; if (d > 180) d -= 360; if (d < -180) d += 360; return -d / 90; };   // +1 lateral (borda direita), -1 medial
   const kPost = (ang) => { let d = ang - 270; if (d > 180) d -= 360; if (d < -180) d += 360; return -d / 90; }; // +1 medial, -1 lateral
   const naFrente = (ang) => ang >= 345 || ang <= 195; // medial e lateral puros ficam nas bordas do desenho anterior
   // Pé (dorso): no desenho anterior do 2D, abaixo do tornozelo (y 556 a 610) fica o pé — de cima para baixo vai do
-  // tornozelo aos dedos; da borda esquerda (lateral) à direita (medial) atravessa o dorso de um lado ao outro.
+  // tornozelo aos dedos; da borda esquerda (medial) à direita (lateral) atravessa o dorso de um lado ao outro.
   const Y_PE0 = 556, Y_PE1 = 610, Z_PE0 = 0.05, Z_PE1 = 1.88;
   function pontoPe(y, x) {
     const z = lerp(Z_PE0, Z_PE1, clamp((y - Y_PE0) / (Y_PE1 - Y_PE0), 0, 1)), sp = peSecao(z), l = limA(y);
-    const c = clamp((x - l[0]) / (l[1] * (1 - MARGEM)), -0.95, 0.95), sn = Math.sqrt(1 - c * c); // c > 0: medial
+    const c = clamp((l[0] - x) / (l[1] * (1 - MARGEM)), -0.95, 0.95), sn = Math.sqrt(1 - c * c); // c > 0: medial (borda esquerda)
     return new T.Vector3(-SX * sp.w * c * 1.01, -4.3 + sp.h / 2 + (sp.h / 2) * sn * 1.01, z);
   }
   function descePe(P) {
     const y = clamp(Y_PE0 + (P.z - Z_PE0) / (Z_PE1 - Z_PE0) * (Y_PE1 - Y_PE0), Y_PE0, Y_PE1), sp = peSecao(P.z), l = limA(y);
-    const c = clamp((-SX * P.x) / sp.w, -1, 1);
-    return [r1(l[0] + c * l[1] * (1 - MARGEM)), r1(y)];
+    const c = clamp((-SX * P.x) / sp.w, -1, 1); // c > 0: medial
+    return [r1(l[0] - c * l[1] * (1 - MARGEM)), r1(y)];
   }
   // um ponto desenhado no mapa vira um ponto rente à pele
   function sobe(x, y, vista) {
     if (vista === 'anterior') {
       if (y > Y_PE0) return pontoPe(y, x);
       const y3 = clamp(Y3M(y), -3.8, 4.2), l = limA(y), k = clamp((x - l[0]) / (l[1] * (1 - MARGEM)), -1, 1);
-      return ponto(y3, 90 + k * 90, .955);
+      return ponto(y3, 90 - k * 90, .955); // borda esquerda (k = -1) = medial (180°), direita = lateral (0°)
     }
     const y3 = clamp(Y3P(y), -3.8, 4.2), l = limP(y), k = clamp((x - l[0]) / (l[1] * (1 - MARGEM)), -1, 1);
     return ponto(y3, 270 - k * 90, .955);

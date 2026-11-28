@@ -403,3 +403,42 @@ export function conclusoesSistemaProfundo(profundas) {
   }
   return conclusoes;
 }
+
+// ---- Vista anterior: veias do lado anatômico certo ----
+// O contorno (MEDIAL_SILHOUETTE) é de perna ESQUERDA vista de frente
+// (medial à esquerda, x menor), mas as veias acima foram traçadas com a
+// safena magna do lado direito do contorno. Na tela, as veias da vista
+// anterior passam por espelharAnterior(), que reflete cada ponto dentro da
+// largura do contorno naquela altura (x' = borda esq. + borda dir. - x):
+// a safena fica medial e nada sai da perna. Os traços de varizes ficam no
+// sistema do contorno (não espelham): medial = x menor, como no arterial.
+const pontosCache = {};
+const pontosDoContorno = (d) => (pontosCache[d] = pontosCache[d] || [...d.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((m) => [+m[1], +m[2]]));
+function bordasDoContorno(d, y) {
+  const pts = pontosDoContorno(d);
+  let L = Infinity, R = -Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    if (y0 === y1 || (y0 - y) * (y1 - y) > 0) continue;
+    const x = x0 + ((x1 - x0) * (y - y0)) / (y1 - y0);
+    L = Math.min(L, x); R = Math.max(R, x);
+  }
+  return Number.isFinite(L) ? [L, R] : null;
+}
+export const bordasAnterior = (y) => bordasDoContorno(MEDIAL_SILHOUETTE, y) || [112, 170];
+
+// Nenhum traço sai da silhueta da perna: o ponto é trazido para dentro do
+// contorno da vista (com uma margem, para a espessura do traço não vazar).
+export function dentroDaPerna(vista, x, y, margem = 2.5) {
+  const d = vista === "posterior" ? POSTERIOR_SILHOUETTE : MEDIAL_SILHOUETTE;
+  const ys = pontosDoContorno(d).map((p) => p[1]);
+  const yMin = Math.min(...ys) + margem + 2, yMax = Math.max(...ys) - margem - 2;
+  const yy = Math.min(yMax, Math.max(yMin, y));
+  const b = bordasDoContorno(d, yy);
+  if (!b) return [x, yy];
+  const [L, R] = b;
+  if (R - L <= 2 * margem) return [(L + R) / 2, yy];
+  return [Math.min(R - margem, Math.max(L + margem, x)), yy];
+}
+export const espelharAnterior = (x, y) => { const [L, R] = bordasAnterior(y); return L + R - x; };
+export const espelharSpineAnterior = (spine) => spine.map(([x, y]) => [espelharAnterior(x, y), y]);
