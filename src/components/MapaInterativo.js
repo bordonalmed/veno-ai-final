@@ -17,6 +17,8 @@ import {
   corStatusProfundo,
   fitaVeiaSimples,
   posicaoPerfurante,
+  espelharAnterior,
+  espelharSpineAnterior,
   trianguloPontos,
   PERFURANTE_TRIANGULO_RAIO,
 } from "../utils/vascularMapping";
@@ -162,6 +164,11 @@ export function VarizLegendaIcone({ tipo }) {
 // vista, cada um na faixa livre entre o contorno da perna e as veias
 // (conferido em vascularMapping.test.js).
 export const VARIZ_ESCALA = 0.7;
+// Vista anterior: as veias espelhadas dentro do contorno (safena magna medial).
+const VSM_ANT = espelharSpineAnterior(VSM_SPINE);
+const FEMORAL_ANT = espelharSpineAnterior(FEMORAL_TRUNK_SPINE);
+const PROFUNDA_ANT = espelharSpineAnterior(FEMORAL_PROFUNDA_SPINE);
+
 export const VARIZ_SPOTS = [
   { regiao: "antCoxaProximal", view: "medial", x: 157, y: 95 },
   { regiao: "antCoxaMedia", view: "medial", x: 140.5, y: 175 },
@@ -335,27 +342,19 @@ export function DesenhoMMIIVenoso({
   const mirrored = l === "Direito";
   const mirrorTransform = mirrored ? "translate(300,0) scale(-1,1)" : undefined;
   const mx = (x) => (mirrored ? 300 - x : x);
-  // Vista ANTERIOR: o desenho nativo tem a safena magna (medial) à direita da
-  // tela, que é a perna DIREITA vista de frente. Então a anterior espelha na
-  // perna esquerda (e não na direita), para as duas pernas ficarem como o
-  // paciente visto de frente: medial voltado para a linha média, igual ao 3D
-  // e ao arterial. Os traços continuam salvos no sistema nativo do desenho
-  // (o mesmo do 3D), então nenhum exame salvo muda de lugar em relação às veias.
-  const espelhaAnt = !mirrored;
-  const mirrorAnt = espelhaAnt ? "translate(300,0) scale(-1,1)" : undefined;
-  const mxA = (x) => (espelhaAnt ? 300 - x : x);
 
   // ---- Vista MEDIAL: JSF + Safena Magna + Femoral Comum/Superficial/Profunda ----
+  // (veias espelhadas dentro do contorno: safena magna no lado medial; ver espelharAnterior)
   const magnaResult = construirSegmentosVeia({
-    spine: VSM_SPINE, half: VSM_HALF, landmark: LANDMARK_MAGNA,
+    spine: VSM_ANT, half: VSM_HALF, landmark: LANDMARK_MAGNA,
     status: s["Safena Magna"], ini: m.inicio, fim: m.fim, iniVal: m.inicio_valor, fimVal: m.fim_valor, restante: m.restante,
   });
-  const magnaHitD = fitaVeiaSimples(VSM_SPINE, VSM_HALF, LANDMARK_MAGNA.top, LANDMARK_MAGNA.tornozelo);
+  const magnaHitD = fitaVeiaSimples(VSM_ANT, VSM_HALF, LANDMARK_MAGNA.top, LANDMARK_MAGNA.tornozelo);
   const jsfCor = CORES[s["JSF"]] || CORES["pérvia e competente"];
 
-  const comumD = fitaVeiaSimples(FEMORAL_TRUNK_SPINE, FEMORAL_TRUNK_HALF, FEMORAL_COMUM_TOPO, FEMORAL_COMUM_FIM);
-  const superficialD = fitaVeiaSimples(FEMORAL_TRUNK_SPINE, FEMORAL_TRUNK_HALF, FEMORAL_COMUM_FIM, LANDMARK_MAGNA.joelho);
-  const profundaFemD = fitaVeiaSimples(FEMORAL_PROFUNDA_SPINE, FEMORAL_PROFUNDA_HALF, FEMORAL_PROFUNDA_SPINE[0][1], FEMORAL_PROFUNDA_SPINE[FEMORAL_PROFUNDA_SPINE.length - 1][1]);
+  const comumD = fitaVeiaSimples(FEMORAL_ANT, FEMORAL_TRUNK_HALF, FEMORAL_COMUM_TOPO, FEMORAL_COMUM_FIM);
+  const superficialD = fitaVeiaSimples(FEMORAL_ANT, FEMORAL_TRUNK_HALF, FEMORAL_COMUM_FIM, LANDMARK_MAGNA.joelho);
+  const profundaFemD = fitaVeiaSimples(PROFUNDA_ANT, FEMORAL_PROFUNDA_HALF, PROFUNDA_ANT[0][1], PROFUNDA_ANT[PROFUNDA_ANT.length - 1][1]);
 
   // ---- Vista POSTERIOR: JSP + Veia Poplítea + Safena Parva + panturrilha ----
   const parvaResult = construirSegmentosVeia({
@@ -379,7 +378,7 @@ export function DesenhoMMIIVenoso({
     .map((perf, idx) => {
       const pos = posicaoPerfurante(perf.segmento, perf.valor);
       if (!pos) return null;
-      return { x: pos.x, y: pos.y + idx * 12 };
+      return { x: espelharAnterior(pos.x, pos.y), y: pos.y + idx * 12 };
     })
     .filter(Boolean);
 
@@ -389,7 +388,7 @@ export function DesenhoMMIIVenoso({
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} width={width} height={height} style={riscando ? { ...style, touchAction: "none", userSelect: "none" } : style}>
       {/* MEDIAL: JSF + Safena Magna + Femoral Comum/Superficial/Profunda + perfurantes */}
       <g transform={`translate(${colMedial.tx},${VIEW_TY})`}>
-        <g transform={mirrorAnt}>
+        <g transform={mirrorTransform}>
           <path d={MEDIAL_SILHOUETTE} fill="#f3d9bb" stroke="#a97a4e" strokeWidth={1.5} />
           <path d={profundaFemD} fill={corStatusProfundo(p["Veia Femoral Profunda"])} pointerEvents="none" />
           {interativo && hitPath(profundaFemD, () => selecionar("profunda", "Veia Femoral Profunda"), "profunda:Veia Femoral Profunda", chaveAtiva, 8)}
@@ -401,7 +400,7 @@ export function DesenhoMMIIVenoso({
             <path key={i} d={seg.d} fill={seg.tracejado ? "none" : seg.color} stroke={seg.tracejado ? seg.color : "none"} strokeDasharray={seg.tracejado ? "5 5" : undefined} strokeWidth={seg.tracejado ? 2 : undefined} pointerEvents="none" />
           ))}
           {interativo && hitPath(magnaHitD, () => selecionar("superficial", "Safena Magna"), "superficial:Safena Magna", chaveAtiva)}
-          <circle cx={VSM_SPINE[0][0]} cy={VSM_SPINE[0][1]} r={8} fill={jsfCor} stroke="#fff" strokeWidth={1.5} style={clicavel} onClick={() => selecionar("superficial", "JSF")} />
+          <circle cx={VSM_ANT[0][0]} cy={VSM_ANT[0][1]} r={8} fill={jsfCor} stroke="#fff" strokeWidth={1.5} style={clicavel} onClick={() => selecionar("superficial", "JSF")} />
           {perfMarkers.map((mk, i) => (
             <polygon key={i} points={trianguloPontos(mk.x, mk.y, PERFURANTE_TRIANGULO_RAIO)} fill={CORES["pérvia e incompetente"]} stroke="#fff" strokeWidth={1.3} strokeLinejoin="round" />
           ))}
@@ -414,9 +413,10 @@ export function DesenhoMMIIVenoso({
           {desenharTracos(VISTA_DA_COLUNA.medial)}
           {camadaDesenho(VISTA_DA_COLUNA.medial)}
         </g>
-        <text x={mxA(212.7)} y={40} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={espelhaAnt ? "start" : "end"}>JSF</text>
-        <text x={mxA(111)} y={95} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={espelhaAnt ? "start" : "end"}>Femoral</text>
-        <text x={mxA(187)} y={200} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={espelhaAnt ? "start" : "end"}>VSM</text>
+        {/* as veias da anterior estão espelhadas dentro do contorno (safena magna medial): femoral à direita, VSM à esquerda no desenho nativo */}
+        <text x={mx(212.7)} y={40} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>JSF</text>
+        <text x={mx(189)} y={95} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "end" : "start"}>Femoral</text>
+        <text x={mx(111)} y={200} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>VSM</text>
         <text x={150} y={VIEW_H - VIEW_TY - 8} fontFamily="monospace" fontSize="13" textAnchor="middle" fill="#5c6b78">anterior</text>
       </g>
 

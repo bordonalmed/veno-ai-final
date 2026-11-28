@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { DesenhoMMIIVenoso } from "../components/MapaInterativo";
 import { MarcaVenoMap } from "../components/MapaLayout";
 import { veiasProfundas, veiasSuperficiais, profOptions, supOptions, montarLaudo } from "../utils/mmiiVenosoLaudo";
+import { espelharAnterior } from "../utils/vascularMapping";
 import { DIAS_TESTE, LAUDOS_TESTE } from "../services/planoService";
 import "./landing.css";
 
@@ -47,6 +48,8 @@ function densificar(pts, passos = 6) {
   }
   return out;
 }
+// os traços da vista anterior foram feitos junto da safena magna do desenho antigo: espelha dentro do contorno (como as veias)
+const noLado = (t) => (t.vista === "anterior" ? t.pts.map(([x, y]) => [Math.round(espelharAnterior(x, y) * 10) / 10, y]) : t.pts);
 const raio = (cx, cy, r, angulos) => angulos.map((a) => [[cx, cy], [cx + r * Math.cos(a), cy + r * Math.sin(a)]]);
 const TRACOS_DEMO = [
   { tipo: "Varizes Superficiais", vista: "anterior", pts: [[160, 368], [168, 380], [162, 393], [171, 406], [164, 420], [172, 434], [166, 448], [171, 460]] },
@@ -54,9 +57,9 @@ const TRACOS_DEMO = [
   { tipo: "Varizes Reticulares", vista: "posterior", pts: [[124, 140], [134, 152], [127, 165], [138, 177], [132, 190]] },
   ...raio(138, 520, 8, [-2.4, -1.5, -0.6, 0.5, 1.4, 2.5]).map((pts) => ({ tipo: "Microvarizes", vista: "anterior", pts })),
   ...raio(172, 478, 9, [-2.6, -1.6, -0.5, 0.6, 1.6, 2.6]).map((pts) => ({ tipo: "Microvarizes", vista: "posterior", pts })),
-].map((t) => ({ ...t, pts: densificar(t.pts) }));
+].map((t) => ({ ...t, pts: densificar(noLado(t)) }));
 // trecho trombosado da variz da perna (caneta preta)
-const TROMBO_DEMO = { tipo: "Tromboflebite Superficial", vista: "anterior", pts: densificar([[162, 393], [171, 406], [164, 420], [172, 434]]) };
+const TROMBO_DEMO = { tipo: "Tromboflebite Superficial", vista: "anterior", pts: densificar(noLado({ vista: "anterior", pts: [[162, 393], [171, 406], [164, 420], [172, 434]] })) };
 
 // Passos da demonstração: o que o médico "clica" e o que muda no laudo.
 const PASSOS = [
