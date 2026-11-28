@@ -19,6 +19,7 @@ import {
   posicaoPerfurante,
   espelharAnterior,
   espelharSpineAnterior,
+  dentroDaPerna,
   trianguloPontos,
   PERFURANTE_TRIANGULO_RAIO,
 } from "../utils/vascularMapping";
@@ -277,6 +278,16 @@ export function DesenhoMMIIVenoso({
     const r = pt.matrixTransform(matriz.inverse());
     return [Math.round(r.x * 10) / 10, Math.round(r.y * 10) / 10];
   }
+  // o traço nunca sai da silhueta da perna (margem = metade da espessura + 1)
+  const margemTraco = (tipo) => (TRACO_LARGURA[tipo] || 3) / 2 + 1;
+  function pontoNaPerna(e, vista, tipo) {
+    const pt = pontoNoDesenho(e);
+    if (!pt) return null;
+    const [x, y] = dentroDaPerna(vista, pt[0], pt[1], margemTraco(tipo));
+    return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+  }
+  // traços antigos (salvos antes desta trava) também aparecem dentro da perna
+  const naPerna = (t) => t.pts.map(([x, y]) => dentroDaPerna(t.vista, x, y, margemTraco(t.tipo)));
   function terminarTraco() {
     const t = tracoRef.current;
     tracoRef.current = null;
@@ -290,7 +301,7 @@ export function DesenhoMMIIVenoso({
         x={0} y={-VIEW_TY} width={300} height={VIEW_H} fill="#fff" fillOpacity={0.001}
         style={{ touchAction: "none", cursor: "crosshair" }}
         onPointerDown={(e) => {
-          const pt = pontoNoDesenho(e);
+          const pt = pontoNaPerna(e, vista, ferramenta);
           if (!pt) return;
           e.preventDefault();
           try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { /* navegador sem suporte */ }
@@ -300,7 +311,7 @@ export function DesenhoMMIIVenoso({
         onPointerMove={(e) => {
           const t = tracoRef.current;
           if (!t || t.vista !== vista) return;
-          const pt = pontoNoDesenho(e);
+          const pt = pontoNaPerna(e, vista, t.tipo);
           if (!pt) return;
           const [ux, uy] = t.pts[t.pts.length - 1];
           if (Math.hypot(pt[0] - ux, pt[1] - uy) < 1.5) return;
@@ -317,10 +328,10 @@ export function DesenhoMMIIVenoso({
       <>
         {tracos.map((t, i) => (t.vista === vista ? (
           <g key={`traco-${i}`}>
-            <path d={caminhoTraco(t.pts)} fill="none" stroke={VARIZ_CORES[t.tipo]} strokeWidth={TRACO_LARGURA[t.tipo]} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+            <path d={caminhoTraco(naPerna(t))} fill="none" stroke={VARIZ_CORES[t.tipo]} strokeWidth={TRACO_LARGURA[t.tipo]} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
             {apagando && (
               <path
-                d={caminhoTraco(t.pts)} fill="none" stroke="#000" strokeOpacity={0.001} strokeWidth={14} strokeLinecap="round"
+                d={caminhoTraco(naPerna(t))} fill="none" stroke="#000" strokeOpacity={0.001} strokeWidth={14} strokeLinecap="round"
                 style={{ cursor: "pointer" }}
                 onClick={() => onTracosChange(tracos.filter((_, j) => j !== i))}
               />
