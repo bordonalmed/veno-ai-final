@@ -311,7 +311,8 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   const suave = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   function camadas() {
     const t = st.pele; mPele.uniforms.opac.value = 1 - 0.8 * t;
-    const fator = { variz: 1, safena: 0.15 + 0.85 * suave(0, 0.5, t), profunda: suave(0.35, 0.9, t) };
+    const fator = { variz: 1, safena: 0.15 + 0.85 * suave(0, 0.5, t), profunda: suave(0.35, 0.9, t), musculo: suave(0.55, 0.95, t) };
+    if (legMusc) legMusc.hidden = fator.musculo < 0.05;
     for (const m of gVeias.children) {
       if (!m.material || m.material.userData.op0 === undefined) continue;
       const f = fator[m.userData.camada || 'safena']; m.material.opacity = m.material.userData.op0 * f; m.visible = f > 0.02;
@@ -916,9 +917,62 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
     // clavículas
     for (const sx of [-1, 1]) tuboRef([V3(sx * .12, -1.12, .42), V3(sx * .6, -1.05, .36), V3(sx * 1.1, -1.02, .2), V3(sx * 1.6, -1.08, 0)], .05, osso, 'profunda');
   }
+  // músculos da panturrilha (gastrocnêmios medial e lateral, sóleo) e tendão de Aquiles: aparecem quando a pele fica
+  // transparente (Profundo) e contraem na sístole do ciclo, espremendo as veias profundas: a bomba muscular da panturrilha
+  let MUSCULOS = [], legMusc = null;
+  function texturaMusculo(tendao) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); let sem = tendao ? 7 : 3;
+    const rnd = () => { sem = (sem * 16807) % 2147483647; return sem / 2147483647; };
+    g.fillStyle = tendao ? '#d9cbb4' : '#8f3f3c'; g.fillRect(0, 0, 128, 256);
+    for (let i = 0; i < 320; i++) { // fibras ao longo do músculo
+      const x = rnd() * 128, w = 0.5 + rnd() * 1.6, l = 0.3 + 0.5 * rnd(), y = rnd() * 256 * (1 - l), claro = rnd() < 0.5;
+      g.fillStyle = tendao ? (claro ? 'rgba(255,255,250,.35)' : 'rgba(170,150,120,.25)') : (claro ? 'rgba(236,142,140,' + (0.12 + 0.2 * rnd()) + ')' : 'rgba(80,16,24,' + (0.12 + 0.2 * rnd()) + ')');
+      g.fillRect(x, y, w, 256 * l);
+    }
+    const t = new T.CanvasTexture(c); t.wrapS = T.RepeatWrapping; t.wrapT = T.ClampToEdgeWrapping; t.encoding = T.sRGBEncoding; return t;
+  }
+  // um músculo fusiforme dentro da perna: centro em (altura, ângulo, fração do raio), seção elíptica com a barriga onde indicado
+  function musculo({ y0, y1, ang, frac, larg, prof, barriga, tendao, amp, encurta }) {
+    const NA = 28, NY = 56, pos = [], uv = [], idx = [], dir = [], peso = [];
+    const kb = Math.log(0.5) / Math.log(barriga);
+    for (let i = 0; i <= NY; i++) {
+      const u = i / NY, y = lerp(y0, y1, u), s = secao(y), a = ang * Math.PI / 180;
+      const c = ponto(y, ang, frac), rx = SX * s[0] * Math.cos(a), rz = s[1] * Math.sin(a), rl = Math.hypot(rx, rz) || 1;
+      const R = new T.Vector3(rx / rl, 0, rz / rl), Tg = new T.Vector3(-R.z, 0, R.x);
+      const f = tendao ? (u < 0.18 ? 0.12 + 0.88 * Math.sin(Math.PI / 2 * u / 0.18) : 1 - 0.55 * suave(0.18, 0.8, u) + 0.2 * suave(0.88, 1, u)) : Math.max(0.05, Math.pow(Math.sin(Math.PI * Math.pow(u, kb)), 0.75));
+      for (let j = 0; j <= NA; j++) {
+        const th = j / NA * Math.PI * 2, ox = Tg.x * larg * f * Math.cos(th) + R.x * prof * f * Math.sin(th), oz = Tg.z * larg * f * Math.cos(th) + R.z * prof * f * Math.sin(th);
+        pos.push(c.x + ox, y, c.z + oz); dir.push(ox, 0, oz); peso.push(tendao ? 0 : f); uv.push(j / NA * 2, u);
+      }
+    }
+    for (let i = 0; i < NY; i++) for (let j = 0; j < NA; j++) { const A = i * (NA + 1) + j, B = A + 1, C = A + NA + 1, D = C + 1; idx.push(A, C, B, B, C, D); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const op = tendao ? 0.42 : 0.68;
+    const mt = new T.MeshStandardMaterial({ map: texturaMusculo(tendao), roughness: tendao ? 0.4 : 0.55, metalness: 0, transparent: true, opacity: op, depthWrite: false, side: T.FrontSide, emissive: new T.Color(tendao ? 0x1a1712 : 0x220808) });
+    mt.userData.sob = true; mt.userData.op0 = op; // fica fora do sobPele: desenhado antes das veias, que aparecem por cima
+    const m = new T.Mesh(g, mt); m.renderOrder = 2.5; m.userData.camada = 'musculo'; m.userData.semFade = true; m.visible = false;
+    m.userData.base = Float32Array.from(pos); m.userData.dir = Float32Array.from(dir); m.userData.peso = Float32Array.from(peso); m.userData.yTopo = y0; m.userData.amp = amp || 0; m.userData.encurta = encurta || 0;
+    gVeias.add(m); MUSCULOS.push(m); return m;
+  }
+  function geraMusculos() {
+    musculo({ y0: -.55, y1: -3.05, ang: 270, frac: .32, larg: .33, prof: .13, barriga: .42, amp: .2, encurta: .05 }); // sóleo (mais profundo)
+    musculo({ y0: .42, y1: -2.02, ang: 238, frac: .58, larg: .2, prof: .15, barriga: .36, amp: .32, encurta: .08 }); // gastrocnêmio medial (desce mais)
+    musculo({ y0: .42, y1: -1.75, ang: 302, frac: .58, larg: .18, prof: .14, barriga: .34, amp: .32, encurta: .08 }); // gastrocnêmio lateral
+    musculo({ y0: -1.55, y1: -3.82, ang: 270, frac: .7, larg: .14, prof: .026, barriga: .5, tendao: true }); // tendão de Aquiles
+  }
+  // contração (0 = relaxado, 1 = máxima): a barriga engrossa e o músculo encurta em direção à origem
+  function contraiMusculos(k) {
+    for (const m of MUSCULOS) {
+      if (!m.visible || !m.userData.amp) continue;
+      const p = m.geometry.attributes.position, b = m.userData.base, d = m.userData.dir, w = m.userData.peso, yt = m.userData.yTopo, a = m.userData.amp * k, e = 1 - m.userData.encurta * k;
+      for (let i = 0; i < p.count; i++) { const q = a * w[i]; p.setXYZ(i, b[3 * i] + d[3 * i] * q, yt - (yt - b[3 * i + 1]) * e, b[3 * i + 2] + d[3 * i + 2] * q); }
+      p.needsUpdate = true; m.geometry.computeVertexNormals();
+      m.material.emissive.setRGB(0.13 + 0.22 * k, 0.03 + 0.03 * k, 0.03 + 0.03 * k);
+    }
+  }
   function geraPerna() {
     for (const m of gVeias.children) { m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose(); }
-    gVeias.clear(); TUBOS = []; AMOSTRAS = []; ROT_P = [];
+    gVeias.clear(); TUBOS = []; AMOSTRAS = []; ROT_P = []; MUSCULOS = []; legMusc = null;
     if (FAV) { geraFAV(); return; }
     if (CAROT) { geraReferenciasCervicais(); geraArterias(); return; }
     if (AORTA) { geraReferenciasAbdome(); geraArterias(); return; }
@@ -973,7 +1027,8 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
     ];
     for (const r of ROT_P) { r.el.textContent = r.txt; r.el.dataset.ruim = r.ruim ? '1' : '0'; }
     const tem = (e) => TUBOS.some((t) => t.estado === e), ponto2 = (c, t) => '<span><i style="background:' + c + '"></i>' + t + '</span>';
-    $('leg').innerHTML = ponto2('#3d8fe0', 'competente') + (tem('ruim') ? ponto2('#e23b3b', 'refluxo') : '') + (tem('trombo') ? ponto2('#6b7280', 'trombose') : '') + (tem('recan') ? ponto2('#d99a3d', 'recanalização') : '') + (tem('ausente') ? ponto2('#aab4bc', 'ausente') : '');
+    $('leg').innerHTML = ponto2('#3d8fe0', 'competente') + (tem('ruim') ? ponto2('#e23b3b', 'refluxo') : '') + (tem('trombo') ? ponto2('#6b7280', 'trombose') : '') + (tem('recan') ? ponto2('#d99a3d', 'recanalização') : '') + (tem('ausente') ? ponto2('#aab4bc', 'ausente') : '') + '<span data-musc hidden><i style="background:#8f3f3c"></i>músculos da panturrilha</span>';
+    geraMusculos(); legMusc = $('leg').querySelector('[data-musc]');
     const primeiroRuim = TUBOS.findIndex((t) => t.estado === 'ruim' && t.nome !== 'Veia perfurante' && !t.junc);
     st.sel = primeiroRuim >= 0 ? primeiroRuim : iMag;
   }
@@ -1772,6 +1827,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
         else tb.mat.color.lerp(tb.corFixa || COR3[tb.estado], 0.18);
         tb.mat.emissive.copy(tb.mat.color).multiplyScalar(tb.estado === 'ruim' ? 0.3 + 0.55 * Math.max(0, -v) : 0.3);
       }
+      if (MUSCULOS.length) contraiMusculos(st.tc < SISTOLE ? Math.pow(Math.sin(Math.PI * st.tc / SISTOLE), 0.8) : 0); // bomba da panturrilha
       posiciona(true);
       if (alvoMarca.visible) { alvoMarca.position.copy(camP.alvo); alvoMarca.quaternion.copy(camP3.quaternion); alvoMarca.scale.setScalar((1 + 0.12 * Math.sin(agora * 0.006)) * clamp(camP.dist / 6, 0.35, 1.4)); }
       renderer.setClearColor(0x0d141f); sobPele(); camadas(); renderer.render(cenaP, camP3);
