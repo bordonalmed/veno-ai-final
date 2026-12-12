@@ -91,3 +91,41 @@ describe("ditado do MMII venoso", () => {
     expect(descreverAcao(d.acoes[0])).toBe("Safena Magna: insuficiente (com refluxo) · da JSF ao joelho · diâmetros: coxa 7,8 mm");
   });
 });
+
+describe("ditado: varizes e comandos", () => {
+  test("varizes na face anterior da coxa viram um traço dentro da perna", () => {
+    const r = interpretarDitado("presença de varizes em face anterior de coxa");
+    expect(r.naoEntendi).toEqual([]);
+    expect(r.acoes[0]).toMatchObject({ tipo: "varizes", subtipo: "Varizes Superficiais", regioes: [{ seg: "coxa", vista: "anterior", lado: null, terco: null }] });
+    expect(descreverAcao(r.acoes[0])).toBe("Varizes superficiais: face anterior da coxa");
+    const { estado } = aplicarAcoes({}, r.acoes);
+    const t = estado.varizes.tracos;
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({ tipo: "Varizes Superficiais", vista: "anterior" });
+    expect(Math.min(...t[0].pts.map((p) => p[1]))).toBeGreaterThan(70);
+    expect(Math.max(...t[0].pts.map((p) => p[1]))).toBeLessThan(255);
+  });
+
+  test("tipos, faces e terços diferentes na mesma frase", () => {
+    const r = interpretarDitado("microvarizes na face medial do terço distal da perna e na face posterior da coxa");
+    expect(r.acoes[0].subtipo).toBe("Microvarizes");
+    expect(r.acoes[0].regioes).toEqual([{ seg: "perna", vista: "anterior", lado: "medial", terco: 2 }, { seg: "coxa", vista: "posterior", lado: null, terco: null }]);
+    expect(interpretarDitado("varizes reticulares na panturrilha").acoes[0]).toMatchObject({ subtipo: "Varizes Reticulares", regioes: [{ seg: "perna", vista: "posterior" }] });
+    expect(interpretarDitado("varizes").acoes[0].erro).toMatch(/onde/);
+  });
+
+  test("apagar tudo e começar de novo; desfazer", () => {
+    const r = interpretarDitado("apagar tudo. Safena magna insuficiente em toda a extensão");
+    expect(r.acoes.map((a) => a.tipo)).toEqual(["apagar", "safena"]);
+    const sujo = { profundas: { "Veia Poplítea": "não compressível e sem fluxo (sugestivo de trombose)" }, superficiais: { JSF: INCOMPETENTE }, jsfDiametro: "9", perfurantes: [{ status: INCOMPETENTE, segmento: "cm abaixo do joelho", valor: "10" }], varizes: { tracos: [{ tipo: "Microvarizes", vista: "anterior", pts: [[140, 100]] }] } };
+    const { estado } = aplicarAcoes(sujo, r.acoes);
+    expect(estado.profundas["Veia Poplítea"]).toBe(COMPETENTE);
+    expect(estado.superficiais.JSF).toBe(COMPETENTE);
+    expect(estado.superficiais["Safena Magna"]).toBe(INCOMPETENTE); // o que veio depois do "apagar tudo" vale
+    expect(estado.jsfDiametro).toBe("");
+    expect(estado.perfurantes).toEqual([{ status: COMPETENTE, segmento: "", valor: "" }]);
+    expect(estado.varizes.tracos || []).toEqual([]);
+    expect(interpretarDitado("começar de novo").acoes[0].tipo).toBe("apagar");
+    expect(interpretarDitado("desfazer").acoes[0].tipo).toBe("desfazer");
+  });
+});

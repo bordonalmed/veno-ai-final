@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FiMic, FiMicOff, FiCheck, FiX, FiRotateCcw } from "react-icons/fi";
-import { interpretarDitado, aplicarAcoes, descreverAcao } from "../utils/ditadoMmiiVenoso";
+import { FiMic, FiMicOff, FiCheck, FiX, FiRotateCcw, FiTrash2 } from "react-icons/fi";
+import { interpretarDitado, aplicarAcoes, descreverAcao, estadoNormal } from "../utils/ditadoMmiiVenoso";
 
 // Ditado por voz (versão de teste, MMII venoso). O reconhecimento de fala é o do próprio navegador
 // (grátis, sem IA paga); a interpretação roda aqui, com o dicionário de ditadoMmiiVenoso.js.
@@ -17,17 +17,26 @@ export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, on
   const [escolhas, setEscolhas] = useState({});
   const [feito, setFeito] = useState(null); // { lado, anterior, linhas } para desfazer
   const [erroMic, setErroMic] = useState("");
+  const [confirmaApagar, setConfirmaApagar] = useState(false);
+  const [aviso, setAviso] = useState("");
   const rec = useRef(null);
   const textoRef = useRef("");
 
   useEffect(() => () => { try { rec.current && rec.current.abort(); } catch (e) { /* já parado */ } }, []);
 
-  const interpretar = (t) => { setRes(interpretarDitado(t, { lado })); setEscolhas({}); setFeito(null); };
+  const feitoRef = useRef(null);
+  feitoRef.current = feito;
+  // "desfazer" falado sozinho: volta o último ditado na hora, sem pedir confirmação
+  const interpretar = (t) => {
+    const r = interpretarDitado(t, { lado }); setAviso("");
+    if (r.acoes.length === 1 && r.acoes[0].tipo === "desfazer") { desfazer(); setTexto(""); setRes(null); return; }
+    setRes(r); setEscolhas({});
+  };
 
   function falar() {
     if (ouvindo) { rec.current && rec.current.stop(); return; }
     if (!SR) return;
-    setErroMic(""); setRes(null); setFeito(null); setParcial(""); textoRef.current = ""; setTexto("");
+    setErroMic(""); setRes(null); setAviso(""); setConfirmaApagar(false); setParcial(""); textoRef.current = ""; setTexto("");
     const r = new SR(); r.lang = "pt-BR"; r.continuous = true; r.interimResults = true;
     r.onresult = (ev) => {
       let fin = "", tmp = "";
@@ -45,6 +54,7 @@ export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, on
   const ladoAlvo = (res && res.lado) || ladoAtivo;
 
   function aplicar() {
+    if (acoes.some((a) => a.tipo === "desfazer")) { desfazer(); setRes(null); setTexto(""); return; }
     const anterior = estadoDoLado(ladoAlvo);
     const { estado, erros } = aplicarAcoes(anterior, acoes);
     if (ladoAlvo !== ladoAtivo) onTrocarLado(ladoAlvo);
@@ -52,7 +62,19 @@ export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, on
     setFeito({ lado: ladoAlvo, anterior, linhas: validas.map(descreverAcao).filter(Boolean), erros });
     setRes(null); setTexto("");
   }
-  function desfazer() { if (!feito) return; onAplicar(feito.lado, feito.anterior); setFeito(null); }
+  function desfazer() {
+    const f = feitoRef.current;
+    if (!f) { setAviso("Não há ditado para desfazer."); return; }
+    if (f.lado !== ladoAtivo) onTrocarLado(f.lado);
+    onAplicar(f.lado, f.anterior); setFeito(null); setAviso("Desfeito: o membro voltou ao que era antes do último ditado.");
+  }
+  // apagar tudo pelo botão: volta o membro ao normal (como um exame novo); dá para desfazer
+  function apagarTudo() {
+    const anterior = estadoDoLado(ladoAtivo);
+    onAplicar(ladoAtivo, estadoNormal());
+    setFeito({ lado: ladoAtivo, anterior, linhas: [], erros: [] }); setConfirmaApagar(false); setRes(null); setTexto("");
+    setAviso(`Membro ${ladoAtivo.toLowerCase()} zerado. Pode ditar de novo.`);
+  }
 
   return (
     <div style={{ border: `1.5px solid ${cx.borda}`, borderRadius: 12, background: cx.fundo, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
@@ -65,6 +87,7 @@ export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, on
         ) : null}
       </div>
       {ouvindo ? <div style={{ fontSize: 12, color: "#c0392b", fontWeight: 700 }}>● Ouvindo… fale os achados e toque em Parar.</div> : null}
+      <div style={{ fontSize: 11, color: "#5c6b78" }}>Comandos: <b>"apagar tudo"</b> (recomeça o membro), <b>"desfazer"</b> (volta o último ditado).</div>
       {!SR ? <div style={{ fontSize: 12, color: "#5c6b78" }}>Este navegador não reconhece voz aqui. Digite a frase, ou use o microfone do teclado do celular, e toque em Interpretar.</div> : null}
       {erroMic ? <div style={{ fontSize: 12, color: "#c0392b" }}>{erroMic}</div> : null}
       <textarea
@@ -84,7 +107,8 @@ export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, on
           {res.acoes.length === 0 ? <div style={{ fontSize: 13, color: "#c0392b" }}>Não reconheci nenhum achado. Fale a veia e o achado, por exemplo "safena magna insuficiente".</div> : null}
           {res.acoes.map((a, i) => {
             const ac = acoes[i];
-            if (a.erro) return <div key={i} style={{ fontSize: 13, color: "#c0392b" }}>⚠ {(a.key || (a.opcoes || []).join("/") || "Perfurante")}: {a.erro}</div>;
+            if (a.erro) return <div key={i} style={{ fontSize: 13, color: "#c0392b" }}>⚠ {(a.key || (a.opcoes || []).join("/") || (a.tipo === "varizes" ? "Varizes" : "Perfurante"))}: {a.erro}</div>;
+            if (a.tipo === "apagar") return <div key={i} style={{ fontSize: 13, color: "#c0392b", fontWeight: 700 }}>⚠ {descreverAcao(a)}</div>;
             return (
               <div key={i} style={{ fontSize: 13 }}>
                 <span style={{ color: "#27ae60", fontWeight: 800 }}>✓</span> {descreverAcao(ac)}
@@ -109,6 +133,18 @@ export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, on
         </div>
       ) : null}
 
+      {aviso ? <div style={{ fontSize: 12, color: "#1e7e46" }}>{aviso}</div> : null}
+      {confirmaApagar ? (
+        <div style={{ background: "#fff5f5", border: "1px solid #f1b0a8", borderRadius: 10, padding: 8, fontSize: 13, display: "flex", flexDirection: "column", gap: 6 }}>
+          <span>Apagar todos os achados do membro <b>{ladoAtivo.toLowerCase()}</b> e começar de novo? As observações ficam.</span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" onClick={apagarTudo} style={botao("#c0392b", true)}><FiTrash2 /> Sim, apagar</button>
+            <button type="button" onClick={() => setConfirmaApagar(false)} style={botao("#7f8c8d", false)}>Não</button>
+          </div>
+        </div>
+      ) : (
+        <div><button type="button" onClick={() => { setConfirmaApagar(true); setRes(null); }} style={{ ...botao("#c0392b", false), padding: "4px 10px", fontSize: 12 }}><FiTrash2 /> Apagar tudo e recomeçar</button></div>
+      )}
       {feito ? (
         <div style={{ fontSize: 12, color: "#1e7e46", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <span>✓ Aplicado no desenho e no laudo{feito.erros.length ? ` (${feito.erros.join(" ")})` : ""}.</span>

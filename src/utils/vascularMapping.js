@@ -426,6 +426,7 @@ function bordasDoContorno(d, y) {
   return Number.isFinite(L) ? [L, R] : null;
 }
 export const bordasAnterior = (y) => bordasDoContorno(MEDIAL_SILHOUETTE, y) || [112, 170];
+export const bordasPosterior = (y) => bordasDoContorno(POSTERIOR_SILHOUETTE, y) || [114, 186];
 
 // Nenhum traço sai da silhueta da perna: o ponto é trazido para dentro do
 // contorno da vista (com uma margem, para a espessura do traço não vazar).

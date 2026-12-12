@@ -647,10 +647,12 @@ export default function MapaInterativo({
   const estadoDoLado = (lx) => ({
     profundas: profundas?.[lx] || {}, superficiais: superficiais?.[lx] || {}, magna: magna?.[lx] || {}, parva: parva?.[lx] || {},
     perfurantes: Array.isArray(perfurantes?.[lx]) ? perfurantes[lx] : [], jsfDiametro: jsfDiametro?.[lx] || "", jspDiametro: jspDiametro?.[lx] || "",
+    varizes: normalizarVarizesLado(varizes?.[lx]),
   });
   const aplicarDitado = (lx, e) => {
     onProfundas(lx, e.profundas); onSuperficiais(lx, e.superficiais); onMagna(lx, e.magna); onParva(lx, e.parva);
     onPerfurantes(lx, e.perfurantes); onJsfDiametro(lx, e.jsfDiametro); onJspDiametro(lx, e.jspDiametro);
+    if (e.varizes) onVarizes(lx, e.varizes);
   };
 
   const conteudo = (
