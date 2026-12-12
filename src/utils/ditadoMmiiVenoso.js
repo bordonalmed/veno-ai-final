@@ -60,7 +60,28 @@ const ACHADOS = [
   [/\bpervi[ao]s?\b/, "competente"],
 ];
 // pontos de referência do trecho
-const PONTO = "(?:(\\d+(?:\\.\\d+)?) cm (acima|abaixo) do (joelho|tornozelo)|(jsf|jsp|juncao|crossa|virilha|raiz da coxa|fossa poplitea|joelho|tornozelo|maleolo))";
+// distâncias ("10 cm abaixo do joelho") viram um marcador antes de tudo: @10_abaixo_joelho@
+const PONTO = "(?:@(\\d+(?:\\.\\d+)?)_(acima|abaixo)_(joelho|tornozelo)@|(jsf|jsp|juncao|crossa|virilha|raiz da coxa|fossa poplitea|joelho|tornozelo|maleolo))";
+const RE_DIST = /@(\d+(?:\.\d+)?)_(acima|abaixo)_(joelho|tornozelo)@/;
+// Reconhece as formas faladas de distância e as troca pelo marcador:
+//   "10 cm abaixo do joelho", "10 cm abaixo da linha articular do joelho", "5 cm acima do maléolo",
+//   "abaixo do joelho, a 10 cm", "entre 10 cm acima e 10 cm abaixo do joelho" (a referência vem no fim),
+//   "10 cm abaixo" sem referência (fica joelho, com aviso)
+const REF = "(?:\\s+(?:d[eoa]s?\\s+)?(?:(?:linha(?: articular)?|interlinha|prega|altura|nivel)\\s+d[oa]s?\\s+)?(joelhos?|patelas?|rotulas?|tornozelos?|maleolos?))";
+export function marcarDistancias(t, avisos = []) {
+  const refDe = (w) => (/tornozelo|maleolo/.test(w || "") ? "tornozelo" : "joelho");
+  // número depois: "abaixo do joelho (a|cerca de) 10 cm"
+  t = t.replace(new RegExp(`\\b(acima|abaixo)${REF}\\s*,?\\s*(?:a\\s+|cerca de\\s+|uns\\s+)?(\\d+(?:\\.\\d+)?)\\s*cm\\b`, "g"), (m, dir, ref, n) => `@${n}_${dir}_${refDe(ref)}@`);
+  // número antes, com ou sem referência
+  const re = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*cm\\s+(acima|abaixo)\\b(?:${REF})?`, "g");
+  const achados = [...t.matchAll(re)];
+  for (let i = achados.length - 1; i >= 0; i--) {
+    const m = achados[i]; let ref = m[3];
+    if (!ref) { const prox = achados.slice(i + 1).find((x) => x[3]); ref = prox ? prox[3] : null; if (!ref) avisos.push(`"${m[0]}" sem referência: considerei abaixo/acima do joelho.`); }
+    t = t.slice(0, m.index) + `@${m[1]}_${m[2]}_${refDe(ref)}@` + t.slice(m.index + m[0].length);
+  }
+  return t;
+}
 
 const temNum = (s) => /\d/.test(s);
 const fmtNum = (n) => String(n).replace(".", ",");
@@ -95,6 +116,12 @@ export function lerRegioes(f) {
     const tc = perto(tercos);
     regs.push({ seg, vista, lado, terco: (seg === "coxa" || seg === "perna") && tc ? tc.t : null });
   });
+  // "varizes 10 cm abaixo do joelho": a distância indica o terço mais próximo
+  for (const m of f.matchAll(new RegExp(RE_DIST.source, "g"))) {
+    const fc = faces[0] ? faces[0].w : "", vista = /^postero|^posterior/.test(fc) ? "posterior" : "anterior", lado = /medial$/.test(fc) ? "medial" : /lateral$/.test(fc) ? "lateral" : null;
+    const [seg, terco] = m[3] === "joelho" ? (m[2] === "acima" ? ["coxa", 2] : ["perna", 0]) : m[2] === "acima" ? ["perna", 2] : ["pe", null];
+    regs.push({ seg, vista, lado, terco });
+  }
   return regs;
 }
 const NOME_SEG = { coxa: "coxa", perna: "perna", tornozelo: "tornozelo", pe: "pé" };
@@ -131,8 +158,9 @@ function pontoDe(m, base) {
 }
 export function lerTrecho(frase) {
   if (/(?:em )?toda (?:a )?(?:sua )?extensao|\btotal\b|\binteira\b|\bem todo o trajeto\b/.test(frase)) return { inicio: { campo: "TOPO" }, fim: { campo: "tornozelo" } };
-  const re = new RegExp(`(?:d[oa]s?|desde (?:[ao] )?|a partir d[oa]|entre (?:[ao] )?)\\s*${PONTO}\\s*(?:(?:ate|ao|a|e|para)\\s+(?:[oa]\\s+)?)?${PONTO}`);
-  const m = frase.match(re);
+  const re = new RegExp(`(?:\\b(?:d[eoa]s?|desde(?: [ao])?|a partir d[eoa]s?|entre(?: [ao])?)\\s+)${PONTO}\\s*(?:(?:ate|ao|a|e|para)\\s+(?:[oa]\\s+)?)?${PONTO}`);
+  const re2 = new RegExp(`(@[^@]+@)\\s*(?:ate|ao|a|e|para)\\s+(?:[oa]\\s+)?${PONTO}`); // "10 cm abaixo do joelho até o tornozelo"
+  const m = frase.match(re) || (frase.match(re2) && frase.match(new RegExp(`${PONTO}\\s*(?:ate|ao|a|e|para)\\s+(?:[oa]\\s+)?${PONTO}`)));
   if (m) return { inicio: pontoDe(m, 1), fim: pontoDe(m, 5), span: [m.index, m.index + m[0].length] };
   const ate = frase.match(new RegExp(`\\bate (?:[oa] )?${PONTO}`));
   if (ate) return { inicio: { campo: "TOPO" }, fim: pontoDe(ate, 1), span: [ate.index, ate.index + ate[0].length] };
@@ -173,8 +201,9 @@ function ladoDe(t) {
 }
 
 export function interpretarDitado(texto, { lado } = {}) {
-  const t = normalizar(texto);
-  const res = { acoes: [], duvidas: [], naoEntendi: [], avisos: [], lado: null, texto: t };
+  const avisosDist = [];
+  const t = marcarDistancias(normalizar(texto), avisosDist);
+  const res = { acoes: [], duvidas: [], naoEntendi: [], avisos: avisosDist, lado: null, texto: t };
   if (!t) return res;
   const ladoDito = ladoDe(t);
   if (ladoDito) {
@@ -217,7 +246,7 @@ export function interpretarDitado(texto, { lado } = {}) {
       } else if (a.tipo === "juncao") {
         const d = diametroJuncao(semTrecho); if (d && !trecho) a.diametro = d;
       } else if (a.tipo === "perfurante") {
-        const m = f.match(/(\d+(?:\.\d+)?) cm (acima|abaixo) do (joelho|tornozelo)/);
+        const m = f.match(RE_DIST);
         if (m) { a.segmento = `cm ${m[2]} do ${m[3]}`; a.valor = m[1]; if (!a.status) a.status = "incompetente"; }
       } else if (trecho && a.tipo === "profunda") res.avisos.push("Trecho de veia profunda não é registrado no mapa; anote em Observações se precisar.");
     }
@@ -253,7 +282,11 @@ export function descreverAcao(a) {
   const nome = a.key || (a.opcoes ? a.opcoes.join(" ou ") : "?");
   const partes = [];
   if (a.status) partes.push(NOME_STATUS[a.status]);
-  if (a.trecho) { const topo = a.key === "Safena Parva" ? "JSP" : "JSF"; partes.push(`da ${NOME_PONTO(a.trecho.inicio, topo)} ao ${NOME_PONTO(a.trecho.fim, topo)}`.replace("da joelho", "do joelho").replace("da tornozelo", "do tornozelo").replace(/da (\d)/, "de $1")); }
+  if (a.trecho) {
+    const topo = a.key === "Safena Parva" ? "JSP" : "JSF", n = (p) => NOME_PONTO(p, topo);
+    const de = (p) => (p.campo === "TOPO" ? `da ${n(p)}` : p.valor ? `de ${n(p)}` : `do ${n(p)}`), ate = (p) => (p.campo === "TOPO" ? `até a ${n(p)}` : p.valor ? `até ${n(p)}` : `até o ${n(p)}`);
+    partes.push(`${de(a.trecho.inicio)} ${ate(a.trecho.fim)}`);
+  }
   if (a.diametros) partes.push("diâmetros: " + Object.entries(a.diametros).map(([k, v]) => `${k} ${fmtNum(v)} mm`).join(", "));
   if (a.diametro) partes.push(`diâmetro ${fmtNum(a.diametro)} mm`);
   return `${nome.replace(/^Veias? /, "V. ")}: ${partes.join(" · ")}`;

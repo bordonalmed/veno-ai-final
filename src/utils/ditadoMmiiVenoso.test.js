@@ -88,7 +88,7 @@ describe("ditado do MMII venoso", () => {
     expect(r.acoes).toEqual([]);
     expect(r.naoEntendi.length).toBeGreaterThan(0);
     const d = interpretarDitado("Insuficiência da safena magna da JSF até o joelho, calibre 7,8 na coxa");
-    expect(descreverAcao(d.acoes[0])).toBe("Safena Magna: insuficiente (com refluxo) · da JSF ao joelho · diâmetros: coxa 7,8 mm");
+    expect(descreverAcao(d.acoes[0])).toBe("Safena Magna: insuficiente (com refluxo) · da JSF até o joelho · diâmetros: coxa 7,8 mm");
   });
 });
 
@@ -127,5 +127,43 @@ describe("ditado: varizes e comandos", () => {
     expect(estado.varizes.tracos || []).toEqual([]);
     expect(interpretarDitado("começar de novo").acoes[0].tipo).toBe("apagar");
     expect(interpretarDitado("desfazer").acoes[0].tipo).toBe("desfazer");
+  });
+});
+
+describe("ditado: distâncias em cm", () => {
+  const um = (f) => interpretarDitado(f).acoes[0];
+  test("perfurante: todas as formas faladas", () => {
+    for (const [f, seg, v] of [
+      ["perfurante insuficiente 10 centímetros abaixo do joelho", "cm abaixo do joelho", "10"],
+      ["perfurante insuficiente a 10 cm acima do joelho", "cm acima do joelho", "10"],
+      ["perfurante insuficiente 5cm acima do tornozelo", "cm acima do tornozelo", "5"],
+      ["perfurante insuficiente cinco centímetros acima do maléolo", "cm acima do tornozelo", "5"],
+      ["perfurante insuficiente abaixo do joelho a 10 cm", "cm abaixo do joelho", "10"],
+      ["perfurante insuficiente abaixo do joelho, cerca de 12 centímetros", "cm abaixo do joelho", "12"],
+      ["perfurante insuficiente na perna, 10 centímetros abaixo do joelho", "cm abaixo do joelho", "10"],
+      ["perfurante insuficiente 10 centímetros abaixo da linha articular do joelho", "cm abaixo do joelho", "10"],
+      ["perfurante insuficiente 7,5 cm acima do joelho", "cm acima do joelho", "7.5"],
+    ]) expect([f, um(f).segmento, um(f).valor]).toEqual([f, seg, v]);
+    const semRef = interpretarDitado("perfurante insuficiente 10 centímetros abaixo");
+    expect(semRef.acoes[0]).toMatchObject({ segmento: "cm abaixo do joelho", valor: "10" });
+    expect(semRef.avisos[0]).toMatch(/sem referência/);
+  });
+  test("trecho da safena com distâncias", () => {
+    const tr = (f) => { const a = um(f); return [a.trecho.inicio.campo + (a.trecho.inicio.valor ? ":" + a.trecho.inicio.valor : ""), a.trecho.fim.campo + (a.trecho.fim.valor ? ":" + a.trecho.fim.valor : "")]; };
+    expect(tr("safena magna insuficiente de 10 centímetros acima do joelho até 10 centímetros abaixo do joelho")).toEqual(["cm_acima_joelho:10", "cm_abaixo_joelho:10"]);
+    expect(tr("safena magna insuficiente a partir de 10 cm abaixo do joelho até o tornozelo")).toEqual(["cm_abaixo_joelho:10", "tornozelo"]);
+    expect(tr("safena magna insuficiente da JSF até 10 centímetros abaixo do joelho")).toEqual(["TOPO", "cm_abaixo_joelho:10"]);
+    expect(tr("safena magna insuficiente do joelho até 5 centímetros acima do tornozelo")).toEqual(["joelho", "cm_acima_tornozelo:5"]);
+    expect(tr("safena magna insuficiente entre 10 cm acima e 10 cm abaixo do joelho")).toEqual(["cm_acima_joelho:10", "cm_abaixo_joelho:10"]);
+    expect(tr("safena magna insuficiente 10 cm abaixo do joelho até o tornozelo")).toEqual(["cm_abaixo_joelho:10", "tornozelo"]);
+    expect(tr("safena parva insuficiente de 5 cm abaixo do joelho até o tornozelo")).toEqual(["cm_abaixo_joelho:5", "tornozelo"]);
+    expect(tr("safena magna insuficiente de dez centímetros acima do joelho até cinco centímetros acima do tornozelo")).toEqual(["cm_acima_joelho:10", "cm_acima_tornozelo:5"]);
+    const a = um("safena magna insuficiente de 10 centímetros acima do joelho até 10 centímetros abaixo do joelho");
+    expect(descreverAcao(a)).toBe("Safena Magna: insuficiente (com refluxo) · de 10 cm acima do joelho até 10 cm abaixo do joelho");
+    const { estado } = aplicarAcoes({}, [a]);
+    expect(estado.magna).toMatchObject({ inicio: "cm_acima_joelho", inicio_valor: "10", fim: "cm_abaixo_joelho", fim_valor: "10" });
+  });
+  test("varizes perto do joelho pela distância", () => {
+    expect(um("varizes 10 cm abaixo do joelho na face medial").regioes[0]).toMatchObject({ seg: "perna", terco: 0, lado: "medial" });
   });
 });
