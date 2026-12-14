@@ -6,7 +6,7 @@
 //   aplicarAcoes(estadoDoLado, acoes)   -> novo estado do lado (profundas, superficiais, magna, parva, ...)
 //   descreverAcao(acao)                 -> texto curto para a tela de confirmação
 import { veiasProfundas, profOptions, supOptions } from "./mmiiVenosoLaudo";
-import { TROMBOSE_SUP, bordasAnterior, bordasPosterior, dentroDaPerna } from "./vascularMapping";
+import { TROMBOSE_SUP } from "./vascularMapping";
 import { veiasSuperficiais, varizesVazias, normalizarVarizesLado } from "./mmiiVenosoLaudo";
 
 export const COMPETENTE = "pérvia e competente";
@@ -96,53 +96,9 @@ function tipoVariz(f) {
   if (/reticular/.test(f)) return "Varizes Reticulares";
   return "Varizes Superficiais";
 }
-// alturas no desenho (coordenadas do contorno da perna, iguais nas duas vistas)
-const ALTURAS = { coxa: [70, 255], perna: [345, 520], tornozelo: [526, 552], pe: [580, 598] };
-export function lerRegioes(f) {
-  // cada segmento pega a face e o terço mais próximos ("anterior da coxa e posterior da perna")
-  const faces = [...f.matchAll(/\b(antero[ -]?medial|antero[ -]?lateral|postero[ -]?medial|postero[ -]?lateral|anterior|posterior|medial|lateral)\b/g)].map((m) => ({ p: m.index, w: m[1].replace(/[ -]/g, "") }));
-  const tercos = [...f.matchAll(/\b(?:terco )?(proximal|medi[oa]|distal)\b/g)].map((m) => ({ p: m.index, t: /proximal/.test(m[1]) ? 0 : /medi/.test(m[1]) ? 1 : 2 }));
-  const segs = [...f.matchAll(/\b(coxas?|pernas?|panturrilhas?|tornozelos?|maleolos?|pes?)\b/g)];
-  const regs = [];
-  segs.forEach((m, k) => {
-    const ini = k ? segs[k - 1].index + segs[k - 1][0].length : 0, fimSeg = m.index + m[0].length, prox = k < segs.length - 1 ? segs[k + 1].index : f.length;
-    // o que vem antes do segmento (desde o anterior); se nada, o que vem logo depois ("coxa, face anterior")
-    const perto = (lista) => { const antes = lista.filter((x) => x.p >= ini && x.p < m.index); if (antes.length) return antes[antes.length - 1]; return lista.find((x) => x.p >= fimSeg && x.p < prox) || null; };
-    const w = m[1], seg = /coxa/.test(w) ? "coxa" : /perna|panturrilha/.test(w) ? "perna" : /tornozelo|maleolo/.test(w) ? "tornozelo" : "pe";
-    const fc = perto(faces), x = fc ? fc.w : "";
-    let vista = /^postero|^posterior/.test(x) ? "posterior" : "anterior";
-    if (/panturrilha/.test(w)) vista = "posterior";
-    const lado = /medial$/.test(x) ? "medial" : /lateral$/.test(x) ? "lateral" : null;
-    const tc = perto(tercos);
-    regs.push({ seg, vista, lado, terco: (seg === "coxa" || seg === "perna") && tc ? tc.t : null });
-  });
-  // "varizes 10 cm abaixo do joelho": a distância indica o terço mais próximo
-  for (const m of f.matchAll(new RegExp(RE_DIST.source, "g"))) {
-    const fc = faces[0] ? faces[0].w : "", vista = /^postero|^posterior/.test(fc) ? "posterior" : "anterior", lado = /medial$/.test(fc) ? "medial" : /lateral$/.test(fc) ? "lateral" : null;
-    const [seg, terco] = m[3] === "joelho" ? (m[2] === "acima" ? ["coxa", 2] : ["perna", 0]) : m[2] === "acima" ? ["perna", 2] : ["pe", null];
-    regs.push({ seg, vista, lado, terco });
-  }
-  return regs;
-}
-const NOME_SEG = { coxa: "coxa", perna: "perna", tornozelo: "tornozelo", pe: "pé" };
-const NOME_TERCO = ["terço proximal", "terço médio", "terço distal"];
-const nomeRegiao = (r) => `face ${r.vista}${r.lado ? ` (${r.lado})` : ""} ${r.terco !== null && r.terco !== undefined ? `do ${NOME_TERCO[r.terco]} ` : ""}d${r.seg === "pe" ? "o" : r.seg === "tornozelo" ? "o" : "a"} ${NOME_SEG[r.seg]}`;
-// traço ondulado dentro da região, rente à pele, como se o médico tivesse desenhado
-export function tracoNaRegiao(r, tipo) {
-  let [y0, y1] = ALTURAS[r.seg];
-  if (r.terco !== null && r.terco !== undefined) { const h = (y1 - y0) / 3; y0 += h * r.terco; y1 = y0 + h; }
-  const pad = (y1 - y0) * 0.12; y0 += pad; y1 -= pad;
-  const bordas = r.vista === "posterior" ? bordasPosterior : bordasAnterior;
-  // anterior: medial à esquerda do contorno; posterior: medial à direita (contornos da perna esquerda)
-  const fr = !r.lado ? 0.5 : (r.lado === "medial") === (r.vista === "anterior") ? 0.3 : 0.7;
-  const N = 16, pts = [];
-  for (let i = 0; i <= N; i++) {
-    const u = i / N, y = y0 + (y1 - y0) * u, [L, R] = bordas(y), w = R - L;
-    const x = L + w * fr + w * 0.1 * Math.sin(u * Math.PI * 5);
-    pts.push(dentroDaPerna(r.vista, x, y, 4).map((v) => Math.round(v * 10) / 10));
-  }
-  return { tipo, vista: r.vista, pts };
-}
+// Varizes não são desenhadas pela voz: a posição muda de paciente para paciente. O ditado só
+// reconhece o tipo e liga a caneta certa, para o médico desenhar no lugar exato.
+export const NOME_VARIZ = { "Varizes Superficiais": "varizes superficiais", "Varizes Reticulares": "varizes reticulares", Microvarizes: "microvarizes", "Tromboflebite Superficial": "tromboflebite em variz" };
 
 // ---------- trecho e medidas ----------
 function pontoDe(m, base) {
@@ -226,12 +182,7 @@ export function interpretarDitado(texto, { lado } = {}) {
   for (const f of frases(t)) {
     if (RE_DESFAZER.test(f)) { res.acoes.push({ tipo: "desfazer" }); alvo = null; continue; }
     if (RE_APAGAR.test(f)) { res.acoes.push({ tipo: "apagar" }); alvo = null; continue; }
-    if (RE_VARIZ.test(f) || (alvo && alvo.tipo === "varizes" && lerRegioes(f).length && !veiasDe(f).length)) {
-      const regs = lerRegioes(f);
-      if (RE_VARIZ.test(f)) { alvo = { tipo: "varizes", subtipo: tipoVariz(f), regioes: [] }; res.acoes.push(alvo); }
-      alvo.regioes.push(...regs);
-      continue;
-    }
+    if (RE_VARIZ.test(f)) { res.acoes.push({ tipo: "varizes", subtipo: tipoVariz(f) }); alvo = null; continue; }
     const trecho = lerTrecho(f), semTrecho = trecho && trecho.span ? f.slice(0, trecho.span[0]) + " ".repeat(trecho.span[1] - trecho.span[0]) + f.slice(trecho.span[1]) : f;
     if (trecho) delete trecho.span;
     const veias = veiasDe(semTrecho), achado = achadoDe(f);
@@ -259,7 +210,7 @@ export function interpretarDitado(texto, { lado } = {}) {
   // validações
   for (const a of res.acoes) {
     if (a.tipo === "desfazer" || a.tipo === "apagar") continue;
-    if (a.tipo === "varizes") { if (!a.regioes.length) a.erro = 'Diga onde estão as varizes (ex.: "face anterior da coxa").'; continue; }
+    if (a.tipo === "varizes") continue;
     if (a.tipo === "perfurante" && !a.status) a.status = "competente";
     if ((a.tipo === "profunda" || a.tipo === "profundas") && a.status === "ausente") { a.erro = "Veia profunda não pode ser marcada como ausente."; }
     if ((a.tipo === "safena" || a.tipo === "juncao") && a.status === "recanalizacao") { a.erro = "Recanalização só existe para veias profundas no mapa."; }
@@ -276,7 +227,7 @@ export function descreverAcao(a) {
   if (a.erro) return null;
   if (a.tipo === "apagar") return "Apagar todos os achados deste membro e começar de novo (as observações ficam)";
   if (a.tipo === "desfazer") return "Desfazer o último ditado aplicado";
-  if (a.tipo === "varizes") { const t = { "Varizes Superficiais": "Varizes superficiais", "Varizes Reticulares": "Varizes reticulares", Microvarizes: "Microvarizes", "Tromboflebite Superficial": "Tromboflebite em variz" }[a.subtipo]; return `${t}: ${a.regioes.map(nomeRegiao).join("; ")}`; }
+  if (a.tipo === "varizes") return `${NOME_VARIZ[a.subtipo][0].toUpperCase()}${NOME_VARIZ[a.subtipo].slice(1)}: desenhe no mapa (a caneta já fica pronta)`;
   if (a.tipo === "perfurante") return `Perfurante ${a.status === "incompetente" ? "insuficiente" : "competente"}${a.valor ? ` a ${fmtNum(a.valor)} ${a.segmento}` : ""}`;
   if (a.tipo === "profundas") return `Sistema venoso profundo (todas as veias): ${NOME_STATUS[a.status]}`;
   const nome = a.key || (a.opcoes ? a.opcoes.join(" ou ") : "?");
@@ -332,7 +283,7 @@ export function aplicarAcoes(estado, acoes) {
   for (const a of acoes) {
     if (a.erro || (a.opcoes && !a.key) || a.tipo === "desfazer") continue;
     if (a.tipo === "apagar") { const n = estadoNormal(); Object.assign(novo, { ...n, varizes: undefined }); vz = n.varizes; continue; }
-    if (a.tipo === "varizes") { vz = { ...vz, tracos: [...(vz.tracos || []), ...a.regioes.map((rg) => tracoNaRegiao(rg, a.subtipo))] }; continue; }
+    if (a.tipo === "varizes") continue; // desenhadas à mão
     if (a.tipo === "profundas") { for (const v of veiasProfundas) novo.profundas[v] = statusProf(a.status); continue; }
     if (a.tipo === "profunda") { if (statusProf(a.status)) novo.profundas[a.key] = statusProf(a.status); continue; }
     if (a.tipo === "juncao") {

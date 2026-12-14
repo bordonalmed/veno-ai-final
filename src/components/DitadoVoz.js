@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FiMic, FiMicOff, FiCheck, FiX, FiRotateCcw, FiTrash2 } from "react-icons/fi";
-import { interpretarDitado, aplicarAcoes, descreverAcao, estadoNormal } from "../utils/ditadoMmiiVenoso";
+import { FiMic, FiMicOff, FiCheck, FiX, FiRotateCcw, FiTrash2, FiEdit2 } from "react-icons/fi";
+import { interpretarDitado, aplicarAcoes, descreverAcao, estadoNormal, NOME_VARIZ } from "../utils/ditadoMmiiVenoso";
 
 // Ditado por voz (versão de teste, MMII venoso). O reconhecimento de fala é o do próprio navegador
 // (grátis, sem IA paga); a interpretação roda aqui, com o dicionário de ditadoMmiiVenoso.js.
@@ -9,7 +9,7 @@ const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.we
 const cx = { borda: "#0eb8d0", tinta: "#0a7f91", fundo: "#f2fbfd" };
 const botao = (cor, cheio) => ({ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 8, border: `1.5px solid ${cor}`, background: cheio ? cor : "#fff", color: cheio ? "#fff" : cor, fontWeight: 700, fontSize: 13, cursor: "pointer" });
 
-export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, onTrocarLado }) {
+export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, onTrocarLado, onDesenhar }) {
   const [texto, setTexto] = useState("");
   const [parcial, setParcial] = useState("");
   const [ouvindo, setOuvindo] = useState(false);
@@ -58,8 +58,11 @@ export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, on
     const anterior = estadoDoLado(ladoAlvo);
     const { estado, erros } = aplicarAcoes(anterior, acoes);
     if (ladoAlvo !== ladoAtivo) onTrocarLado(ladoAlvo);
-    onAplicar(ladoAlvo, estado);
-    setFeito({ lado: ladoAlvo, anterior, linhas: validas.map(descreverAcao).filter(Boolean), erros });
+    const doMapa = validas.filter((a) => a.tipo !== "varizes");
+    if (doMapa.length) { onAplicar(ladoAlvo, estado); setFeito({ lado: ladoAlvo, anterior, linhas: doMapa.map(descreverAcao).filter(Boolean), erros }); }
+    // varizes: liga a caneta do tipo falado para o médico desenhar no lugar exato
+    const vz = validas.filter((a) => a.tipo === "varizes").pop();
+    if (vz && onDesenhar) { onDesenhar(vz.subtipo); setAviso(`Caneta de ${NOME_VARIZ[vz.subtipo]} ligada: desenhe as varizes no mapa e toque em Concluir.`); }
     setRes(null); setTexto("");
   }
   function desfazer() {
@@ -108,6 +111,12 @@ export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, on
           {res.acoes.map((a, i) => {
             const ac = acoes[i];
             if (a.erro) return <div key={i} style={{ fontSize: 13, color: "#c0392b" }}>⚠ {(a.key || (a.opcoes || []).join("/") || (a.tipo === "varizes" ? "Varizes" : "Perfurante"))}: {a.erro}</div>;
+            if (a.tipo === "varizes") return (
+              <div key={i} style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span><FiEdit2 style={{ color: "#c0392b", verticalAlign: -2 }} /> {descreverAcao(a)}</span>
+                {onDesenhar ? <button type="button" onClick={() => { onDesenhar(a.subtipo); setAviso(`Caneta de ${NOME_VARIZ[a.subtipo]} ligada: desenhe as varizes no mapa e toque em Concluir.`); }} style={{ ...botao("#c0392b", false), padding: "3px 9px", fontSize: 12 }}>Desenhar agora</button> : null}
+              </div>
+            );
             if (a.tipo === "apagar") return <div key={i} style={{ fontSize: 13, color: "#c0392b", fontWeight: 700 }}>⚠ {descreverAcao(a)}</div>;
             return (
               <div key={i} style={{ fontSize: 13 }}>

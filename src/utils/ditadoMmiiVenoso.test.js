@@ -93,25 +93,16 @@ describe("ditado do MMII venoso", () => {
 });
 
 describe("ditado: varizes e comandos", () => {
-  test("varizes na face anterior da coxa viram um traço dentro da perna", () => {
-    const r = interpretarDitado("presença de varizes em face anterior de coxa");
+  test("varizes: só o tipo; o desenho fica com o médico", () => {
+    const r = interpretarDitado("presença de varizes em face anterior de coxa. Safena magna insuficiente");
     expect(r.naoEntendi).toEqual([]);
-    expect(r.acoes[0]).toMatchObject({ tipo: "varizes", subtipo: "Varizes Superficiais", regioes: [{ seg: "coxa", vista: "anterior", lado: null, terco: null }] });
-    expect(descreverAcao(r.acoes[0])).toBe("Varizes superficiais: face anterior da coxa");
+    expect(r.acoes.map((a) => [a.tipo, a.subtipo || a.key])).toEqual([["varizes", "Varizes Superficiais"], ["safena", "Safena Magna"]]);
+    expect(descreverAcao(r.acoes[0])).toMatch(/desenhe no mapa/);
     const { estado } = aplicarAcoes({}, r.acoes);
-    const t = estado.varizes.tracos;
-    expect(t).toHaveLength(1);
-    expect(t[0]).toMatchObject({ tipo: "Varizes Superficiais", vista: "anterior" });
-    expect(Math.min(...t[0].pts.map((p) => p[1]))).toBeGreaterThan(70);
-    expect(Math.max(...t[0].pts.map((p) => p[1]))).toBeLessThan(255);
-  });
-
-  test("tipos, faces e terços diferentes na mesma frase", () => {
-    const r = interpretarDitado("microvarizes na face medial do terço distal da perna e na face posterior da coxa");
-    expect(r.acoes[0].subtipo).toBe("Microvarizes");
-    expect(r.acoes[0].regioes).toEqual([{ seg: "perna", vista: "anterior", lado: "medial", terco: 2 }, { seg: "coxa", vista: "posterior", lado: null, terco: null }]);
-    expect(interpretarDitado("varizes reticulares na panturrilha").acoes[0]).toMatchObject({ subtipo: "Varizes Reticulares", regioes: [{ seg: "perna", vista: "posterior" }] });
-    expect(interpretarDitado("varizes").acoes[0].erro).toMatch(/onde/);
+    expect(estado.varizes.tracos || []).toEqual([]); // nada desenhado automaticamente
+    expect(interpretarDitado("microvarizes na perna").acoes[0].subtipo).toBe("Microvarizes");
+    expect(interpretarDitado("varizes reticulares na panturrilha").acoes[0].subtipo).toBe("Varizes Reticulares");
+    expect(interpretarDitado("tromboflebite em variz da perna").acoes[0].subtipo).toBe("Tromboflebite Superficial");
   });
 
   test("apagar tudo e começar de novo; desfazer", () => {
@@ -162,8 +153,5 @@ describe("ditado: distâncias em cm", () => {
     expect(descreverAcao(a)).toBe("Safena Magna: insuficiente (com refluxo) · de 10 cm acima do joelho até 10 cm abaixo do joelho");
     const { estado } = aplicarAcoes({}, [a]);
     expect(estado.magna).toMatchObject({ inicio: "cm_acima_joelho", inicio_valor: "10", fim: "cm_abaixo_joelho", fim_valor: "10" });
-  });
-  test("varizes perto do joelho pela distância", () => {
-    expect(um("varizes 10 cm abaixo do joelho na face medial").regioes[0]).toMatchObject({ seg: "perna", terco: 0, lado: "medial" });
   });
 });

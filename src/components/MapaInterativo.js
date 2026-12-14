@@ -658,7 +658,7 @@ export default function MapaInterativo({
   const conteudo = (
     <>
       {/* Ditado por voz (teste): preenche os mesmos campos que o clique, depois de o médico confirmar */}
-      <DitadoVoz lado={lado} ladoAtivo={l} estadoDoLado={estadoDoLado} onAplicar={aplicarDitado} onTrocarLado={(op) => { onTrocarLado(op); setSelecionado(null); }} />
+      <DitadoVoz lado={lado} ladoAtivo={l} estadoDoLado={estadoDoLado} onAplicar={aplicarDitado} onTrocarLado={(op) => { onTrocarLado(op); setSelecionado(null); }} onDesenhar={(tipo) => { setFerramenta(tipo); setSelecionado(null); }} />
 
       {/* Veias perfurantes: lista compacta (mesmos campos do formulário) */}
       <div>
