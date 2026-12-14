@@ -24,6 +24,7 @@ import {
   PERFURANTE_TRIANGULO_RAIO,
 } from "../utils/vascularMapping";
 import { SafenaMagnaExtra, SafenaParvaExtra } from "./SafenaExtraFields";
+import DitadoVoz from "./DitadoVoz";
 import {
   profOptions, supOptions, perfurantesStatusOptions, perfurantesSegmentoOptions,
   normalizarVarizesLado,
@@ -643,8 +644,22 @@ export default function MapaInterativo({
     </>
   );
 
+  const estadoDoLado = (lx) => ({
+    profundas: profundas?.[lx] || {}, superficiais: superficiais?.[lx] || {}, magna: magna?.[lx] || {}, parva: parva?.[lx] || {},
+    perfurantes: Array.isArray(perfurantes?.[lx]) ? perfurantes[lx] : [], jsfDiametro: jsfDiametro?.[lx] || "", jspDiametro: jspDiametro?.[lx] || "",
+    varizes: normalizarVarizesLado(varizes?.[lx]),
+  });
+  const aplicarDitado = (lx, e) => {
+    onProfundas(lx, e.profundas); onSuperficiais(lx, e.superficiais); onMagna(lx, e.magna); onParva(lx, e.parva);
+    onPerfurantes(lx, e.perfurantes); onJsfDiametro(lx, e.jsfDiametro); onJspDiametro(lx, e.jspDiametro);
+    if (e.varizes) onVarizes(lx, e.varizes);
+  };
+
   const conteudo = (
     <>
+      {/* Ditado por voz (teste): preenche os mesmos campos que o clique, depois de o médico confirmar */}
+      <DitadoVoz lado={lado} ladoAtivo={l} estadoDoLado={estadoDoLado} onAplicar={aplicarDitado} onTrocarLado={(op) => { onTrocarLado(op); setSelecionado(null); }} onDesenhar={(tipo) => { setFerramenta(tipo); setSelecionado(null); }} />
+
       {/* Veias perfurantes: lista compacta (mesmos campos do formulário) */}
       <div>
         <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>Veias Perfurantes ({l}):</div>
