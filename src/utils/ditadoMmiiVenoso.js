@@ -71,7 +71,7 @@ const REF = "(?:\\s+(?:d[eoa]s?\\s+)?(?:(?:linha(?: articular)?|interlinha|prega
 export function marcarDistancias(t, avisos = []) {
   const refDe = (w) => (/tornozelo|maleolo/.test(w || "") ? "tornozelo" : "joelho");
   // número depois: "abaixo do joelho (a|cerca de) 10 cm"
-  t = t.replace(new RegExp(`\\b(acima|abaixo)${REF}\\s*,?\\s*(?:a\\s+|cerca de\\s+|uns\\s+)?(\\d+(?:\\.\\d+)?)\\s*cm\\b`, "g"), (m, dir, ref, n) => `@${n}_${dir}_${refDe(ref)}@`);
+  t = t.replace(new RegExp(`\\b(acima|abaixo)${REF}\\s*,?\\s*(?:a\\s+|cerca de\\s+|uns\\s+)?(\\d+(?:\\.\\d+)?)\\s*cm\\b(?!\\s*(?:acima|abaixo))`, "g"), (m, dir, ref, n) => `@${n}_${dir}_${refDe(ref)}@`);
   // número antes, com ou sem referência
   const re = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*cm\\s+(acima|abaixo)\\b(?:${REF})?`, "g");
   const achados = [...t.matchAll(re)];

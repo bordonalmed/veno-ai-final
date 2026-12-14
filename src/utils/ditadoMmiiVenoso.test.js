@@ -149,6 +149,15 @@ describe("ditado: distâncias em cm", () => {
     expect(tr("safena magna insuficiente 10 cm abaixo do joelho até o tornozelo")).toEqual(["cm_abaixo_joelho:10", "tornozelo"]);
     expect(tr("safena parva insuficiente de 5 cm abaixo do joelho até o tornozelo")).toEqual(["cm_abaixo_joelho:5", "tornozelo"]);
     expect(tr("safena magna insuficiente de dez centímetros acima do joelho até cinco centímetros acima do tornozelo")).toEqual(["cm_acima_joelho:10", "cm_acima_tornozelo:5"]);
+    // "a X cm acima do joelho até Y cm abaixo do joelho" e variações
+    expect(tr("insuficiência da safena magna a 10 cm acima do joelho até 10 cm abaixo do joelho")).toEqual(["cm_acima_joelho:10", "cm_abaixo_joelho:10"]);
+    expect(tr("insuficiência da safena magna à 10 centímetros acima do joelho até 5 centímetros abaixo do joelho")).toEqual(["cm_acima_joelho:10", "cm_abaixo_joelho:5"]);
+    expect(tr("insuficiência da safena magna a 15 cm acima do joelho a 10 cm abaixo do joelho")).toEqual(["cm_acima_joelho:15", "cm_abaixo_joelho:10"]);
+    expect(tr("insuficiência da safena magna a 10 cm acima até 10 cm abaixo do joelho")).toEqual(["cm_acima_joelho:10", "cm_abaixo_joelho:10"]);
+    expect(tr("insuficiência de safena magna a 10cm acima do joelho até 10cm abaixo do joelho")).toEqual(["cm_acima_joelho:10", "cm_abaixo_joelho:10"]);
+    expect(tr("insuficiência da safena parva a 5 cm abaixo do joelho até 10 cm acima do tornozelo")).toEqual(["cm_abaixo_joelho:5", "cm_acima_tornozelo:10"]);
+    const s = interpretarDitado("insuficiência da safena a 10 cm acima do joelho até 10 cm abaixo do joelho");
+    expect(s.duvidas[0].opcoes).toEqual(["Safena Magna", "Safena Parva"]); // sem dizer qual: pergunta
     const a = um("safena magna insuficiente de 10 centímetros acima do joelho até 10 centímetros abaixo do joelho");
     expect(descreverAcao(a)).toBe("Safena Magna: insuficiente (com refluxo) · de 10 cm acima do joelho até 10 cm abaixo do joelho");
     const { estado } = aplicarAcoes({}, [a]);
