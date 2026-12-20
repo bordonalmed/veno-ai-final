@@ -6,7 +6,7 @@
 //   aplicarAcoes(estadoDoLado, acoes)   -> novo estado do lado (profundas, superficiais, magna, parva, ...)
 //   descreverAcao(acao)                 -> texto curto para a tela de confirmação
 import { veiasProfundas, profOptions, supOptions } from "./mmiiVenosoLaudo";
-import { TROMBOSE_SUP } from "./vascularMapping";
+import { TROMBOSE_SUP, pedeDiametro } from "./vascularMapping";
 import { veiasSuperficiais, varizesVazias, normalizarVarizesLado } from "./mmiiVenosoLaudo";
 
 export const COMPETENTE = "pérvia e competente";
@@ -25,6 +25,11 @@ export function normalizar(texto) {
   // números por extenso só quando são medida ("dez cm", "sete virgula oito"): "uma insuficiência" fica como está
   t = t.replace(new RegExp(`\\b(${PAL_NUM})\\s+(?:e\\s+(${PAL_NUM})\\s+)?(cm|mm|virgula)\\b`, "g"), (m, a, b, u) => `${NUMEROS[a] + (b ? NUMEROS[b] : 0)} ${u}`);
   t = t.replace(new RegExp(`\\b(\\d+)\\s+virgula\\s+(${PAL_NUM}|\\d+)\\b`, "g"), (m, a, b) => `${a}.${/\d/.test(b) ? b : NUMEROS[b]}`);
+  // diâmetros falados por extenso: depois de coxa/perna/diâmetro/mede... ou antes de "na coxa", "e meio" ("um/uma" ficam de fora: "uma insuficiência")
+  const SEM_UM = PAL_NUM.split("|").filter((w) => w !== "um" && w !== "uma").join("|");
+  t = t.replace(new RegExp(`\\b(coxa|perna|tornozelo|proximal|distal|diametro|calibre|mede|medindo|jsf|jsp|com|de)\\s+(${SEM_UM})\\b`, "g"), (m, a, b) => `${a} ${NUMEROS[b]}`);
+  t = t.replace(new RegExp(`\\b(${SEM_UM})(?=\\s+(?:e mei[oa]|n[oa] (?:terco )?(?:coxa|perna|tornozelo|proximal|distal)|(?:no |na )?terco (?:proximal|distal)|proximal|distal)\\b)`, "g"), (m, a) => String(NUMEROS[a]));
+  t = t.replace(/\b(\d+) e mei[oa]\b/g, (m, a) => `${a}.5`); // "sete e meio" -> 7.5
   t = t.replace(/(\d)\s*,\s*(\d)/g, "$1.$2"); // 7,8 -> 7.8 (a vírgula decimal não separa frases)
   t = t.replace(/(\d)\s*(cm|mm)\b/g, "$1 $2");
   return t.replace(/\s+/g, " ").trim();
@@ -122,13 +127,30 @@ export function lerTrecho(frase) {
   if (ate) return { inicio: { campo: "TOPO" }, fim: pontoDe(ate, 1), span: [ate.index, ate.index + ate[0].length] };
   return null;
 }
-// diâmetros: "7.8 na coxa", "coxa 7.8", "calibre de 5 mm na perna"; na JSF/JSP, o número solto
-export function lerMedidas(frase, veia) {
+// diâmetros da safena: "7.8 na coxa", "coxa 7.8", "7.8 coxa", "calibre de 5 mm na perna", "5 mm proximal".
+// 1) número + "na/no/em" + região é certeiro; 2) o resto segue a ordem da fala: se a frase começa pela região, cada
+// região pega o número seguinte ("coxa 7.8 perna 5.1"); se começa pelo número, cada número pega a região seguinte.
+// Sem região nenhuma: magna -> coxa, parva -> proximal (com aviso).
+export function lerMedidas(frase, veia, avisos) {
   const regioes = veia === "Safena Parva" ? ["proximal", "distal"] : ["coxa", "perna", "tornozelo"];
   const out = {};
-  for (const r of regioes) {
-    const m = frase.match(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:mm\\s*)?(?:n[oa]|em)\\s+(?:terco\\s+)?${r}\\b`)) || frase.match(new RegExp(`\\b${r}\\s*(?:com|de|mede|medindo|:)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?!cm)(?:mm)?`));
-    if (m) out[r] = m[1];
+  let f = frase.replace(/@[^@]*@/g, " ").replace(/(\d+(?:\.\d+)?)\s*cm\b/g, " "); // distâncias não são diâmetro
+  const forte = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:mm\\s*)?(?:de diametro\\s*)?(?:n[oa]|em)\\s+(?:(?:terco|segmento|porcao)\\s+)?(${regioes.join("|")})\\b`, "g");
+  f = f.replace(forte, (m, n, rg) => { if (!out[rg]) out[rg] = n; return " ".repeat(m.length); });
+  const itens = [...f.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)|\\b(${regioes.join("|")})\\b`, "g"))].map((m) => (m[1] ? { n: m[1] } : { rg: m[2] }));
+  const livres = itens.filter((x) => !(x.rg && out[x.rg]));
+  if (livres.length) {
+    const regiaoPrimeiro = !!livres[0].rg;
+    for (let k = 0; k < livres.length; k++) {
+      const a = livres[k];
+      if (regiaoPrimeiro && a.rg) { const b = livres.slice(k + 1).find((x) => x.n || x.rg); if (b && b.n && !out[a.rg]) { out[a.rg] = b.n; b.usado = true; } }
+      if (!regiaoPrimeiro && a.n && !a.usado) { const b = livres.slice(k + 1).find((x) => x.rg || x.n); if (b && b.rg && !out[b.rg]) { out[b.rg] = a.n; b.usado = true; a.usado = true; } }
+    }
+    const soltos = livres.filter((x) => x.n && !x.usado && !Object.values(out).includes(x.n));
+    if (soltos.length && !Object.keys(out).length && !livres.some((x) => x.rg)) {
+      out[regioes[0]] = soltos[0].n;
+      if (avisos) avisos.push(`Diâmetro de ${soltos[0].n.replace(".", ",")} mm sem dizer onde: coloquei ${veia === "Safena Parva" ? "no proximal" : "na coxa"} da ${veia.toLowerCase()}.`);
+    }
   }
   return out;
 }
@@ -137,7 +159,7 @@ const diametroJuncao = (frase) => { const m = frase.match(/(\d+(?:\.\d+)?)\s*(?!
 // ---------- interpretação ----------
 // divide em frases: ponto, ponto e vírgula, vírgula e " e " (a vírgula decimal já virou ponto entre dígitos)
 function frases(t) {
-  return t.split(/(?<!\d)[.;,](?!\d)|\s+e\s+(?=(?:a|o|as|os|na|no|da|do|das|dos)?\s*(?:veia|safena|magna|parva|jsf|jsp|juncao|crossa|femora|poplitea|tibia|gastroc|gemelar|solea|perfurante|sistema|veias|variz|microvariz|telangiect|insuf|incomp|refluxo|tromb|ausen|compet|suficien|normal|perv|sem\b))/).map((s) => s.trim()).filter(Boolean);
+  return t.split(/[;,]|(?<!\d)\.|\.(?!\d)|\s+e\s+(?=(?:a|o|as|os|na|no|da|do|das|dos)?\s*(?:veia|safena|magna|parva|jsf|jsp|juncao|crossa|femora|poplitea|tibia|gastroc|gemelar|solea|perfurante|sistema|veias|variz|microvariz|telangiect|insuf|incomp|refluxo|tromb|ausen|compet|suficien|normal|perv|sem\b))/).map((s) => s.trim()).filter(Boolean);
 }
 function achadoDe(frase) {
   for (const [re, a] of ACHADOS) if (re.test(frase)) return a;
@@ -193,7 +215,7 @@ export function interpretarDitado(texto, { lado } = {}) {
       if (achado) a.status = achado;
       if (a.tipo === "safena") {
         if (trecho) a.trecho = trecho;
-        const md = lerMedidas(semTrecho, a.key); if (Object.keys(md).length) a.diametros = { ...(a.diametros || {}), ...md };
+        const md = lerMedidas(semTrecho, a.key, res.avisos); if (Object.keys(md).length) a.diametros = { ...(a.diametros || {}), ...md };
       } else if (a.tipo === "juncao") {
         const d = diametroJuncao(semTrecho); if (d && !trecho) a.diametro = d;
       } else if (a.tipo === "perfurante") {
@@ -302,7 +324,10 @@ export function aplicarAcoes(estado, acoes) {
       if (a.status) novo.superficiais[a.key] = statusSup(a.status);
       let v = { ...novo[campo] };
       if (a.trecho) { const c = trechoParaCampos(a.key, a.trecho); if (c && c.erro) erros.push(c.erro); else if (c) v = { ...v, ...c }; }
-      if (a.diametros) v = { ...v, ...a.diametros };
+      if (a.diametros) {
+        v = { ...v, ...a.diametros };
+        if (!pedeDiametro(novo.superficiais[a.key], v.restante)) erros.push(`os diâmetros da ${a.key.toLowerCase()} só aparecem no laudo quando ela está insuficiente`);
+      }
       novo[campo] = v;
     }
   }

@@ -164,3 +164,49 @@ describe("ditado: distâncias em cm", () => {
     expect(estado.magna).toMatchObject({ inicio: "cm_acima_joelho", inicio_valor: "10", fim: "cm_abaixo_joelho", fim_valor: "10" });
   });
 });
+
+describe("ditado: diâmetros da safena, da JSF e da JSP", () => {
+  const md = (f) => interpretarDitado(f).acoes[0].diametros;
+  test("safena magna: todas as ordens de fala", () => {
+    const tres = { coxa: "7.8", perna: "5.1", tornozelo: "3.2" };
+    expect(md("safena magna insuficiente, coxa 7,8, perna 5,1, tornozelo 3,2")).toEqual(tres);
+    expect(md("safena magna com 7,8 milímetros na coxa, 5,1 na perna e 3,2 no tornozelo")).toEqual(tres);
+    expect(md("safena magna 7,8 coxa 5,1 perna 3,2 tornozelo")).toEqual(tres);
+    expect(md("diâmetro da safena magna na coxa de 7,8 milímetros")).toEqual({ coxa: "7.8" });
+    expect(md("safena magna mede 7,8 mm na coxa e 5,1 mm na perna")).toEqual({ coxa: "7.8", perna: "5.1" });
+    expect(md("safena magna coxa sete vírgula oito perna cinco")).toEqual({ coxa: "7.8", perna: "5" });
+    expect(md("safena magna sete e meio na coxa e cinco na perna")).toEqual({ coxa: "7.5", perna: "5" });
+    expect(md("safena magna insuficiente da JSF até 10 cm abaixo do joelho com 7,8 na coxa")).toEqual({ coxa: "7.8" }); // os 10 cm não são diâmetro
+  });
+  test("safena parva: proximal e distal", () => {
+    expect(md("safena parva insuficiente, 5 milímetros no terço proximal e 4 no distal")).toEqual({ proximal: "5", distal: "4" });
+    expect(md("safena parva com 5 mm proximal e 4 mm distal")).toEqual({ proximal: "5", distal: "4" });
+    expect(md("safena parva proximal 5, distal 4")).toEqual({ proximal: "5", distal: "4" });
+  });
+  test("diâmetro sem dizer onde vai para coxa (magna) ou proximal (parva), com aviso", () => {
+    const m = interpretarDitado("safena magna com diâmetro de 6 milímetros");
+    expect(m.acoes[0].diametros).toEqual({ coxa: "6" });
+    expect(m.avisos[0]).toMatch(/sem dizer onde/);
+    expect(md("safena parva com 5 milímetros")).toEqual({ proximal: "5" });
+  });
+  test("JSF e JSP", () => {
+    const d = (f) => interpretarDitado(f).acoes.map((a) => [a.key, a.diametro]);
+    expect(d("diâmetro da JSF de 9,2 milímetros")).toEqual([["JSF", "9.2"]]);
+    expect(d("JSF incompetente, diâmetro 9,2")).toEqual([["JSF", "9.2"]]);
+    expect(d("junção safeno-femoral medindo dez milímetros")).toEqual([["JSF", "10"]]);
+    expect(d("JSF de 9 mm e JSP de 6 mm")).toEqual([["JSF", "9"], ["JSP", "6"]]);
+    expect(d("JSP com seis vírgula cinco milímetros")).toEqual([["JSP", "6.5"]]);
+    const { estado } = aplicarAcoes({}, interpretarDitado("JSF de 9 mm e JSP de 6,5 mm").acoes);
+    expect([estado.jsfDiametro, estado.jspDiametro]).toEqual(["9", "6.5"]);
+  });
+  test("número antes da vírgula ou do ponto não junta as frases", () => {
+    const r = interpretarDitado("Safena magna insuficiente da JSF ao joelho, coxa sete vírgula oito, perna cinco. JSF incompetente com 9,2 milímetros. JSP de seis milímetros.");
+    expect(r.acoes.map((a) => [a.key, a.diametros || a.diametro || null])).toEqual([["Safena Magna", { coxa: "7.8", perna: "5" }], ["JSF", "9.2"], ["JSP", "6"]]);
+    expect(normalizar("coxa 7,8, perna 5")).toBe("coxa 7.8, perna 5");
+  });
+  test("avisa quando a safena não está insuficiente (o laudo não mostra os diâmetros)", () => {
+    const { estado, erros } = aplicarAcoes({ superficiais: { "Safena Magna": COMPETENTE } }, interpretarDitado("safena magna coxa 6").acoes);
+    expect(estado.magna.coxa).toBe("6");
+    expect(erros[0]).toMatch(/só aparecem no laudo quando ela está insuficiente/);
+  });
+});
