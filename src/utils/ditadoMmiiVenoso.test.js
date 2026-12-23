@@ -210,3 +210,19 @@ describe("ditado: diâmetros da safena, da JSF e da JSP", () => {
     expect(erros[0]).toMatch(/só aparecem no laudo quando ela está insuficiente/);
   });
 });
+
+describe("ditado: o achado de uma veia não passa para a veia anterior que só tem medida", () => {
+  const ac = (f) => interpretarDitado(f).acoes.map((a) => [a.key, a.status]);
+  test("diâmetro seguido do achado de outra veia", () => {
+    expect(ac("JSF com 7,5 mm, trombose na veia poplítea")).toEqual([["JSF", null], ["Veia Poplítea", "trombose"]]);
+    expect(ac("safena magna com 6 mm na coxa, trombose na veia poplítea")).toEqual([["Safena Magna", null], ["Veia Poplítea", "trombose"]]);
+    expect(ac("JSF, 7,5 mm, JSP insuficiente")).toEqual([["JSF", null], ["JSP", "incompetente"]]);
+    const { estado } = aplicarAcoes({ superficiais: { JSF: COMPETENTE } }, interpretarDitado("JSF com 7,5 mm, trombose na veia poplítea").acoes);
+    expect([estado.superficiais.JSF, estado.jsfDiametro]).toEqual([COMPETENTE, "7.5"]);
+  });
+  test("o achado dito depois, sem citar outra veia, continua valendo", () => {
+    expect(ac("JSF com 7,5 mm, insuficiente")).toEqual([["JSF", "incompetente"]]);
+    expect(ac("safena magna, JSF, insuficientes").map((x) => x[1])).toEqual(["incompetente", "incompetente"]);
+    expect(ac("insuficiência da safena magna e da parva").map((x) => x[1])).toEqual(["incompetente", "incompetente"]);
+  });
+});

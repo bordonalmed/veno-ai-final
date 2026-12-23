@@ -136,8 +136,12 @@
 
 /* PDF */
 .lp-pdf { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 48px; align-items: center; }
-.lp-pdf-folha { background: #fff; border-radius: 6px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5); transform: rotate(-1.5deg); max-width: 460px; justify-self: center; width: 100%; }
-.lp-pdf-folha img { display: block; width: 100%; height: auto; border-radius: 6px; }
+/* duas páginas do PDF: o laudo atrás e o mapa desenhado na frente */
+.lp-pdf-folhas { margin: 0; display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); max-width: 560px; width: 100%; justify-self: center; }
+.lp-pdf-folhas img { display: block; width: 100%; height: auto; border-radius: 6px; background: #fff; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); grid-row: 1; grid-column: 1 / 13; transform: rotate(-1.5deg); }
+.lp-pdf-folhas img.mapa { grid-column: 9 / 21; transform: rotate(1.5deg); margin-top: 38%; z-index: 1; }
+.lp-voz-tela { margin: 0; justify-self: center; width: 100%; max-width: 440px; }
+.lp-voz-tela img { display: block; width: 100%; height: auto; border-radius: 16px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45); }
 .lp-lista { display: grid; gap: 18px; list-style: none; margin: 0; padding: 0; }
 .lp-lista li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; }
 .lp-lista .ic { width: 28px; height: 28px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 800; font-size: 14px; }

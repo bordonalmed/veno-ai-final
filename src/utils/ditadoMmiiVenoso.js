@@ -223,7 +223,9 @@ export function interpretarDitado(texto, { lado } = {}) {
         if (m) { a.segmento = `cm ${m[2]} do ${m[3]}`; a.valor = m[1]; if (!a.status) a.status = "incompetente"; }
       } else if (trecho && a.tipo === "profunda") res.avisos.push("Trecho de veia profunda não é registrado no mapa; anote em Observações se precisar.");
     }
-    if (achado) { for (const p of pendentes.splice(0)) if (!p.status) p.status = achado; ultimoAchado = achado; }
+    // só herda o achado seguinte a veia citada "pura" ("safena magna, JSF, insuficientes"); quem já tem medida ou trecho próprio
+    // não herda: em "JSF com 7,5 mm, trombose na poplítea" a trombose é só da poplítea
+    if (achado) { for (const p of pendentes.splice(0)) if (!p.status && !p.trecho && !p.diametros && !p.diametro) p.status = achado; ultimoAchado = achado; }
     else if (veias.length) pendentes.push(...acoes.filter((a) => !a.status));
     alvo = acoes[acoes.length - 1];
   }
