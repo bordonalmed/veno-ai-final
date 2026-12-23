@@ -1,4 +1,5 @@
 import React from "react";
+import { Vaso, FONTE_2D } from "./Relevo2D";
 import { pontoEm, fita, linha, faixaDoTerco, fitaFusiforme } from "../utils/curvas";
 
 // trecho do stent: o terço escolhido, todo o vaso, ou o trecho central (exames sem a localização)
@@ -98,15 +99,15 @@ export function ArteriaCurva({ nome, c, maxHalf, v, ativo, mirrored, prefixo, on
     <g>
       {ativo && <path d={linha(c)} fill="none" stroke="#0eb8d0" strokeOpacity={0.55} strokeWidth={maxHalf * 2 + 6} strokeLinecap="round" />}
       {v.aneurisma && !sacular && (
-        <path d={fitaFusiforme(c, 0.25, 0.75, k)} fill={v.tromboMural ? COR_ART.trombo : cor} stroke="#7b241c" strokeWidth={0.8} />
+        <Vaso d={fitaFusiforme(c, 0.25, 0.75, k)} fill={v.tromboMural ? COR_ART.trombo : cor} stroke="#7b241c" strokeWidth={0.8} />
       )}
       {v.aneurisma && sacular && (() => {
         const p = pontoEm(c, 0.5);
         const r = p.hw * (k - 0.4);
         return <circle cx={p.x + p.nx * (p.hw + r * 0.75)} cy={p.y + p.ny * (p.hw + r * 0.75)} r={r} fill={v.tromboMural ? COR_ART.trombo : cor} stroke="#7b241c" strokeWidth={0.8} />;
       })()}
-      <path d={fita(c)} fill={cor} />
-      {ocluida && (() => { const [ta, tb] = faixaDoTerco(v.localizacaoOclusao); return <path d={fita(c, ta, tb)} fill={COR_ART.ocluida} />; })()}
+      <Vaso d={fita(c)} fill={cor} />
+      {ocluida && (() => { const [ta, tb] = faixaDoTerco(v.localizacaoOclusao); return <Vaso d={fita(c, ta, tb)} fill={COR_ART.ocluida} sombra={false} />; })()}
       {v.stent && v.stent !== "Ausente" && (
         <>
           {v.stent === "Ocluído" && <path d={fita(c, ...faixaStent(v))} fill={COR_ART.ocluida} />}
@@ -122,7 +123,7 @@ export function ArteriaCurva({ nome, c, maxHalf, v, ativo, mirrored, prefixo, on
       {!ocluida && LETRA_ONDA[v.tipoOnda] && (
         <g>
           <circle cx={badge.x} cy={badge.y} r={5.2} fill="#ffffff" stroke="#2b2f33" strokeWidth={0.8} />
-          <text x={badge.x} y={badge.y + 2.6} fontFamily="monospace" fontSize="7" fontWeight="bold" fill="#2b2f33" textAnchor="middle"
+          <text x={badge.x} y={badge.y + 2.6} fontFamily={FONTE_2D} fontSize="7" fontWeight="bold" fill="#2b2f33" textAnchor="middle"
             transform={mirrored ? `translate(${2 * badge.x},0) scale(-1,1)` : undefined}>{LETRA_ONDA[v.tipoOnda]}</text>
         </g>
       )}

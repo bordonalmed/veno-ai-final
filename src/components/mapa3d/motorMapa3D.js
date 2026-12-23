@@ -993,12 +993,39 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   const VALV_ON = VALVULAS.map(() => true);
   function raio(y) { let b = 0; for (const [iz, z] of VALVULAS.entries()) { if (!VALV_ON[iz]) continue; const d = (y - (z + 0.8 * H)) / 1.0; b += Math.exp(-d * d); } return (1 + 0.32 * st.dil) * (1 + 0.2 * b); }
   const cenaV = new T.Scene();
-  const corFora = new T.Color(0x0d141f), corDentro = new T.Color(0x3a0c14), corFundo = new T.Color();
+  const corFora = new T.Color(0x0d141f), corDentro = new T.Color(0x23060a), corFundo = new T.Color();
   cenaV.fog = new T.FogExp2(0x0d141f, 0.012);
   const camV3 = new T.PerspectiveCamera(55, 1, 0.05, 90); cenaV.add(camV3);
   cenaV.add(new T.HemisphereLight(0xffffff, 0x3a1a22, 0.9));
   camV3.add(new T.PointLight(0xfff1ea, 0.8, 24, 1.2));
   const sol = new T.DirectionalLight(0xffffff, 0.4); sol.position.set(2, 3, 6); cenaV.add(sol);
+  // tecido vivo: pregas ao longo do vaso, superfície úmida, luz que atravessa a borda e curva de filme
+  // o: gama (cores em sRGB viram lineares), prega/fino (relevo), umido (brilho), luz (translúcido), expo (exposição), inicio/cor (GLSL extra)
+  function tecido(mat, o = {}) {
+    const q = { gama: 2.2, prega: 0.05, fino: 0.012, umido: 0.5, luz: 0.25, expo: 1.15, manchas: 0.25, ...o }, n4 = (x) => Number(x).toFixed(4), antes0 = mat.onBeforeCompile;
+    mat.extensions = { derivatives: true };
+    mat.customProgramCacheKey = () => 'tec' + JSON.stringify(q);
+    mat.onBeforeCompile = (sh, rd) => {
+      if (antes0) antes0(sh, rd);
+      sh.vertexShader = 'varying vec3 vTec;\n' + (q.vAttr || '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTec = position;' + (q.vert || ''));
+      sh.fragmentShader = ['varying vec3 vTec;', q.fAttr || '',
+        'float tH(vec3 p){ p = fract(p * 0.3183099 + vec3(0.1, 0.27, 0.43)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }',
+        'float tN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(tH(i), tH(i + vec3(1,0,0)), f.x), mix(tH(i + vec3(0,1,0)), tH(i + vec3(1,1,0)), f.x), f.y), mix(mix(tH(i + vec3(0,0,1)), tH(i + vec3(1,0,1)), f.x), mix(tH(i + vec3(0,1,1)), tH(i + vec3(1,1,1)), f.x), f.y), f.z); }',
+        sh.fragmentShader
+          .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(' + n4(q.gama) + '));\n' + (q.manchas ? '  { float mm = tN(vTec * vec3(2.6, 1.3, 2.6)) * 0.65 + tN(vTec * vec3(7.0, 3.0, 7.0)) * 0.35; diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.62, 0.42, 0.42), vec3(1.25, 1.18, 1.12), mm), ' + n4(q.manchas) + ' * 2.0); }\n' : '') + (q.cor || ''))
+          .replace('#include <normal_fragment_maps>', !q.prega && !q.fino ? '#include <normal_fragment_maps>' : '#include <normal_fragment_maps>\n  { float dz = length(vViewPosition), lp = 1.0 - smoothstep(6.0, 16.0, dz); vec3 pT = vTec; float h = (tN(pT * vec3(5.5, 0.55, 5.5) + 3.0) * 0.7 + tN(pT * vec3(12.0, 1.1, 12.0)) * 0.3) * ' + n4(q.prega) + ' + (lp > 0.01 ? tN(pT * vec3(26.0, 17.0, 26.0)) * ' + n4(q.fino) + ' * lp : 0.0); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 gr = sign(dt) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(max(abs(dt), 1e-9) * normal - gr); }')
+          .replace('#include <tonemapping_fragment>', '  { vec3 vv = normalize(vViewPosition), rf = reflect(-vv, normal); float nv = clamp(dot(normal, vv), 0.0, 1.0), fr = 0.04 + 0.96 * pow(1.0 - nv, 4.0); vec3 amb = mix(vec3(0.25, 0.07, 0.06), vec3(1.0, 0.93, 0.88), smoothstep(-0.1, 0.9, rf.y)) + vec3(1.6, 1.5, 1.4) * smoothstep(0.86, 0.97, dot(rf, normalize(vec3(0.35, 0.55, 0.76)))); gl_FragColor.rgb += amb * fr * ' + n4(q.umido) + '; gl_FragColor.rgb += diffuseColor.rgb * vec3(1.0, 0.45, 0.35) * pow(1.0 - nv, 2.0) * ' + n4(q.luz) + '; vec3 xF = gl_FragColor.rgb * ' + n4(q.expo) + ' * mix(0.42, 1.0, smoothstep(0.2, 3.4, length(vViewPosition))); gl_FragColor.rgb = clamp((xF * (2.51 * xF + 0.03)) / (xF * (2.43 * xF + 0.59) + 0.14), 0.0, 1.0); }\n  #include <tonemapping_fragment>')].join('\n');
+    };
+    return mat;
+  }
+  // parede cortada ao comprido: adventícia clara, média muscular estriada e o que houver (placa, trombo) até a luz
+  const corteParede = (fora, dentro) => ({
+    prega: 0.02, umido: 0.22, luz: 0, manchas: 0.2,
+    cor: '  { vec3 nn = normalize(vNormal), vw = normalize(vViewPosition); float ro = sqrt(max(0.0, 1.0 - pow(abs(dot(nn, vw)), 2.0))), fib = tN(vTec * vec3(9.0, 34.0, 9.0)) * 0.5 + tN(vTec * vec3(22.0, 3.0, 22.0)) * 0.5; vec3 adv = pow(vec3(0.93, 0.76, 0.68), vec3(2.2)) * (0.75 + 0.4 * fib), med = pow(vec3(0.70, 0.22, 0.23), vec3(2.2)) * (0.65 + 0.7 * fib); diffuseColor.rgb = mix(diffuseColor.rgb, med, smoothstep(' + dentro + ' - 0.02, ' + dentro + ' + 0.01, ro)); diffuseColor.rgb = mix(diffuseColor.rgb, adv, smoothstep(' + fora + ' - 0.015, ' + fora + ' + 0.01, ro)); }',
+  });
+  // fundo de estúdio, que some quando se entra no vaso
+  const mFundoV = new T.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { op: { value: 1 }, dentro: { value: new T.Color(0x23060a) } }, vertexShader: 'varying vec2 vU; void main(){ vU = position.xy; gl_Position = vec4(position.xy, 0.9999, 1.0); }', fragmentShader: 'uniform float op; uniform vec3 dentro; varying vec2 vU; void main(){ float d = length(vU * vec2(0.75, 0.9)); gl_FragColor = vec4(mix(dentro, mix(vec3(0.135, 0.205, 0.285), vec3(0.045, 0.07, 0.11), smoothstep(0.0, 1.1, d)), op), 1.0); }' });
+  const fundoV = new T.Mesh(new T.PlaneGeometry(2, 2), mFundoV); fundoV.frustumCulled = false; fundoV.renderOrder = -10; cenaV.add(fundoV);
   function texturaParede() {
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
     g.fillStyle = '#c75a6e'; g.fillRect(0, 0, 256, 256);
@@ -1013,11 +1040,13 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   for (let i = 0; i < pw.count; i++) { const x = pw.getX(i), z = pw.getZ(i), n = Math.hypot(x, z) || 1; baseP[2 * i] = x / n; baseP[2 * i + 1] = z / n; }
   function atualizaParede() { for (let i = 0; i < pw.count; i++) { const y = pw.getY(i), r = raio(y); pw.setXYZ(i, baseP[2 * i] * r, y, baseP[2 * i + 1] * r); } pw.needsUpdate = true; gParede.computeVertexNormals(); }
   atualizaParede();
-  const paredeV = new T.Mesh(gParede, new T.MeshStandardMaterial({ map: texturaParede(), roughness: 0.62, side: T.BackSide })); cenaV.add(paredeV);
+  const paredeV = new T.Mesh(gParede, tecido(new T.MeshStandardMaterial({ map: texturaParede(), roughness: 0.42, side: T.BackSide }), { gama: 1.5, prega: 0.11, expo: 0.78, umido: 0.75 })); cenaV.add(paredeV);
+  const cascoV = new T.Mesh(gParede, tecido(new T.MeshStandardMaterial({ color: 0xb8444c, roughness: 0.6, side: T.BackSide }), { ...corteParede('0.965', '0.0'), vert: ' transformed.xz *= 1.13;' })); cascoV.frustumCulled = false; cenaV.add(cascoV);
   const vidro = new T.Mesh(gParede, new T.MeshBasicMaterial({ color: 0x7fe3f1, transparent: true, opacity: 0.07, side: T.FrontSide, depthWrite: false })); cenaV.add(vidro);
-  if (ARTERIAL) { paredeV.visible = false; vidro.visible = false; }
+  if (ARTERIAL) { paredeV.visible = false; vidro.visible = false; cascoV.visible = false; }
   const NU = 26, NV = 12;
-  const mFolheto = new T.MeshStandardMaterial({ color: 0xf6dcd5, roughness: 0.5, side: T.DoubleSide, transparent: true, opacity: 0.94 });
+  const mFolheto = tecido(new T.MeshStandardMaterial({ color: 0xedc9bd, roughness: 0.38, side: T.DoubleSide, transparent: true, opacity: 0.93 }), { prega: 0.03, umido: 0.45, luz: 0.7, manchas: 0.2, expo: 0.82, fino: 0.01, vAttr: 'varying vec2 vF;\n', fAttr: 'varying vec2 vF;', vert: ' vF = uv;',
+    cor: '  { float fb = 1.0 - vF.y, k = 1.0 - pow(abs(vF.x * 2.0 - 1.0), 2.0), arco = fb - k * 0.25; float fib = tN(vec3(vF.x * 16.0, arco * 70.0, 1.0)) * 0.6 + tN(vec3(vF.x * 40.0, arco * 26.0, 5.0)) * 0.4; float va = smoothstep(0.045, 0.0, abs(tN(vec3(vF.x * 7.0, arco * 4.0, 9.0)) - 0.5)) * smoothstep(0.15, 0.75, 1.0 - k * vF.y); vec3 base = mix(vec3(0.80, 0.50, 0.42), vec3(0.46, 0.13, 0.13), smoothstep(0.35, 1.0, 1.0 - k * (0.35 + 0.65 * vF.y))); diffuseColor.rgb = base * (0.62 + 0.62 * fib); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.05, 0.07), va * 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.68, 0.58), smoothstep(0.93, 0.985, vF.y) * 0.75); }' });
   const folhetos = [];
   for (const z0 of VALVULAS) for (const s of [1, -1]) { const g = new T.PlaneGeometry(1, 1, NU, NV); const m = new T.Mesh(g, mFolheto); m.frustumCulled = false; m.visible = !ARTERIAL; cenaV.add(m); folhetos.push({ g, z0, s, m }); }
   function bordaLivreX(u, rt, o) { const k = 1 - u * u, gap = lerp(0.012, 0.34, st.dil); return lerp(rt * gap * Math.pow(k, 0.8), rt * (1 - 0.17 * Math.pow(k, 0.7)) * Math.cos(u * 1.5462), o); }
@@ -1035,8 +1064,8 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
     p.needsUpdate = true; f.g.computeVertexNormals();
   }
   const perfil = [[0, 0.09], [0.3, 0.13], [0.6, 0.22], [0.82, 0.25], [0.96, 0.15], [1, 0], [0.96, -0.15], [0.82, -0.25], [0.6, -0.22], [0.3, -0.13], [0, -0.09]].map((q) => new T.Vector2(q[0], q[1]));
-  const N = 560, mCel = new T.MeshStandardMaterial({ color: 0xb3121f, roughness: 0.45 });
-  const cel = new T.InstancedMesh(new T.LatheGeometry(perfil, 14), mCel, N); cel.frustumCulled = false; cenaV.add(cel);
+  const N = 560, mCel = tecido(new T.MeshStandardMaterial({ color: 0xb3121f, roughness: 0.34 }), { prega: 0, fino: 0, umido: 0.24, luz: 0.9, manchas: 0, expo: 1.2 });
+  const cel = new T.InstancedMesh(new T.LatheGeometry(new T.SplineCurve(perfil).getPoints(11).map((q) => new T.Vector2(Math.max(0, q.x), q.y)), 16), mCel, N); cel.frustumCulled = false; cenaV.add(cel);
   const pA = new Float32Array(N), pZ = new Float32Array(N), pY = new Float32Array(N), pR = new Float32Array(N * 6);
   let sem = 99; const rnd = () => { sem = (sem * 16807) % 2147483647; return sem / 2147483647; };
   for (let i = 0; i < N; i++) { let x, z; do { x = rnd() * 2 - 1; z = rnd() * 2 - 1; } while (x * x + z * z > 0.9); pZ[i] = z; pA[i] = x / Math.sqrt(1 - z * z); pY[i] = (rnd() - 0.5) * L; for (let k = 0; k < 6; k++) pR[i * 6 + k] = rnd(); }
@@ -1081,10 +1110,10 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   const furo = []; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; furo.push(new T.Plane(new T.Vector3(Math.cos(a), 0, Math.sin(a)), -1.02)); } furo.push(new T.Plane(new T.Vector3(0, 1, 0), -J_C0.y));
   const gProf = new T.CylinderGeometry(J_RD, J_RD, J_LD, 64, 60, true); gProf.rotateZ(J_ANG); gProf.translate(J_C0.x, J_C0.y, 0);
   const texProf = texturaParede(); texProf.repeat.set(4, 8);
-  gJ.add(new T.Mesh(gProf, new T.MeshStandardMaterial({ map: texProf, roughness: 0.62, side: T.BackSide, clippingPlanes: furo, clipIntersection: true })));
+  gJ.add(new T.Mesh(gProf, tecido(new T.MeshStandardMaterial({ map: texProf, roughness: 0.42, side: T.BackSide, clippingPlanes: furo, clipIntersection: true }), { gama: 1.5, prega: 0.05, expo: 0.78, umido: 0.75 })));
   const mProfV = new T.MeshBasicMaterial({ color: 0x7fe3f1, transparent: true, opacity: 0.07, side: T.FrontSide, depthWrite: false, clippingPlanes: furo, clipIntersection: true });
   gJ.add(new T.Mesh(gProf, mProfV));
-  const N2 = 680, mCel2 = new T.MeshStandardMaterial({ color: 0xb3121f, roughness: 0.45 });
+  const N2 = 680, mCel2 = tecido(new T.MeshStandardMaterial({ color: 0xb3121f, roughness: 0.34 }), { prega: 0, fino: 0, umido: 0.24, luz: 0.9, manchas: 0, expo: 1.2 });
   const cel2 = new T.InstancedMesh(cel.geometry, mCel2, N2); cel2.frustumCulled = false; gJ.add(cel2);
   const qA = new Float32Array(N2), qZ = new Float32Array(N2), qT = new Float32Array(N2), qR = new Float32Array(N2 * 5);
   for (let i = 0; i < N2; i++) { let x, z; do { x = rnd() * 2 - 1; z = rnd() * 2 - 1; } while (x * x + z * z > 0.9); qZ[i] = z; qA[i] = x / Math.sqrt(1 - z * z); qT[i] = (rnd() - 0.5) * J_LD; for (let k = 0; k < 5; k++) qR[i * 5 + k] = rnd(); }
@@ -1107,7 +1136,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   function ajustaJuncao() {
     const tb = TUBOS[st.sel], k = !BRACO && !ARTERIAL && tb && tb.chave ? tb.chave.key : null;
     junc.on = k === 'JSF' || k === 'JSP'; junc.jsf = k !== 'JSP'; gJ.visible = junc.on;
-    for (const m of [paredeV.material, vidro.material]) { m.clippingPlanes = junc.on ? [cortaSafena] : null; m.needsUpdate = true; }
+    for (const m of [paredeV.material, vidro.material, cascoV.material]) { m.clippingPlanes = junc.on ? [cortaSafena] : null; m.needsUpdate = true; }
     const els = [$('rCor'), $('rPe'), $('rV1'), $('rV2')]; if (!txtRot) txtRot = els.map((el) => el.textContent);
     const tx = junc.on ? [junc.jsf ? 'V. femoral comum ↑ coração' : 'V. poplítea ↑ coração', junc.jsf ? '↓ safena magna' : '↓ safena parva', 'válvula pré-terminal', junc.jsf ? 'válvula terminal (JSF)' : 'válvula terminal (JSP)'] : txtRot;
     els.forEach((el, i) => { el.textContent = tx[i]; });
@@ -1146,12 +1175,14 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), z = pa.getZ(i), n = Math.hypot(x, z) || 1; baseA[2 * i] = x / n; baseA[2 * i + 1] = z / n; }
   gArt.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(pa.count * 3), 3));
   gArt.setAttribute('placa', new T.Float32BufferAttribute(new Float32Array(pa.count), 1));
-  const paredeA = new T.Mesh(gArt, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.BackSide }));
+  const paredeA = new T.Mesh(gArt, tecido(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, side: T.BackSide }), { gama: 2.2, prega: 0.1, fino: 0.014, expo: 0.72, umido: 0.8, manchas: 0.36 }));
   // parede de fora (calibre, com o aneurisma): vidro no corte, opaca na vista "Por fora"
   const gFora = new T.CylinderGeometry(1, 1, L, 56, 200, true), pf0 = gFora.attributes.position, baseF = new Float32Array(pf0.count * 2);
   for (let i = 0; i < pf0.count; i++) { const x = pf0.getX(i), z = pf0.getZ(i), n = Math.hypot(x, z) || 1; baseF[2 * i] = x / n; baseF[2 * i + 1] = z / n; }
   gFora.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(pf0.count * 3).fill(1), 3));
   gFora.setAttribute('placa', new T.Float32BufferAttribute(new Float32Array(pf0.count).fill(0.12), 1));
+  gFora.setAttribute('corte', new T.Float32BufferAttribute(new Float32Array(pf0.count * 3).fill(0.6), 3));
+  const cascoA = new T.Mesh(gFora, tecido(new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, side: T.BackSide }), (() => { const c = corteParede('0.955', '0.87'); return { ...c, fino: 0.03, manchas: 0.32, vAttr: 'attribute vec3 corte; varying vec3 vCorte;\n', fAttr: 'varying vec3 vCorte;', vert: ' vCorte = corte; transformed += normal * 0.13;', cor: '  diffuseColor.rgb = pow(vCorte, vec3(2.2)); { float pl = smoothstep(0.38, 0.6, vCorte.g), g1 = tN(vTec * vec3(5.0, 5.0, 5.0)) * 0.6 + tN(vTec * vec3(13.0, 13.0, 13.0)) * 0.4, g2 = tN(vTec * vec3(34.0, 34.0, 34.0)); diffuseColor.rgb *= mix(vec3(0.8 + 0.4 * g2), mix(vec3(0.62, 0.42, 0.26), vec3(1.12, 1.06, 0.98), smoothstep(0.25, 0.68, g1)) * (0.7 + 0.5 * g2), pl); }\n' + c.cor }; })()));
   const mVidro = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, transparent: true, side: T.FrontSide, depthWrite: false });
   const vidroA = new T.Mesh(gFora, mVidro); vidroA.renderOrder = 4;
   // FAV: a artéria nutridora cruza no topo do vaso (a anastomose); o sangue arterial entra na veia por ali
@@ -1173,7 +1204,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
     const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(2, 6); t.encoding = T.sRGBEncoding; return t;
   }
   const texAdv = texturaAdventicia(false), texEnx = texturaAdventicia(true);
-  const paredeExt = new T.Mesh(gFora, new T.MeshStandardMaterial({ map: texAdv, roughness: 0.7 })); paredeExt.visible = false;
+  const paredeExt = new T.Mesh(gFora, tecido(new T.MeshStandardMaterial({ map: texAdv, roughness: 0.5 }), { gama: 1.25, prega: 0.03, umido: 0.4 })); paredeExt.visible = false;
   // placa / trombo como massa vista de fora (opaca só onde há placa)
   const mPlacaFora = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, transparent: true, side: T.FrontSide, depthWrite: false });
   mPlacaFora.onBeforeCompile = (sh) => {
@@ -1182,18 +1213,18 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   };
   mVidro.onBeforeCompile = mPlacaFora.onBeforeCompile;
   const placaFora = new T.Mesh(gArt, mPlacaFora); placaFora.renderOrder = 2;
-  const tampao = new T.Mesh(new T.CylinderGeometry(0.97, 0.97, 1, 40, 1, true), new T.MeshStandardMaterial({ color: 0x4a0d14, roughness: 0.8, transparent: true }));
+  const tampao = new T.Mesh(new T.CylinderGeometry(0.97, 0.97, 1, 40, 1, true), tecido(new T.MeshStandardMaterial({ color: 0x5a141b, roughness: 0.7, transparent: true }), { prega: 0.06, fino: 0.03, umido: 0.25, manchas: 0.4 }));
   tampao.visible = false; let temTampao = false;
   // stent: malha metálica encostada na parede, no trecho central
   const txS = texStent.clone(); txS.needsUpdate = true; txS.repeat.set(10, 26);
   const stentA = new T.Mesh(new T.CylinderGeometry(0.95, 0.95, 1, 48, 1, true), new T.MeshStandardMaterial({ color: 0xd7dde3, map: txS, alphaMap: txS, alphaTest: 0.4, metalness: 0.8, roughness: 0.28, side: T.DoubleSide }));
   stentA.visible = false;
   // dissecção (flap) e colaterais: refeitos a cada artéria
-  const mFlap = new T.MeshStandardMaterial({ color: 0xf2d6d2, roughness: 0.5, side: T.DoubleSide, transparent: true, opacity: 0.9 });
+  const mFlap = tecido(new T.MeshStandardMaterial({ color: 0xeac6bd, roughness: 0.4, side: T.DoubleSide, transparent: true, opacity: 0.92 }), { umido: 0.4, luz: 0.5, manchas: 0.16 });
   const flap = new T.Mesh(new T.BufferGeometry(), mFlap); flap.visible = false;
   const gColat = new T.Group(), mColat = new T.MeshStandardMaterial({ color: 0xd8545c, roughness: 0.5 });
-  for (const o of [paredeA, vidroA, paredeExt, placaFora, tampao, stentA, flap, gColat]) { o.visible = o.visible && ARTERIAL; cenaV.add(o); }
-  if (!ARTERIAL) { paredeA.visible = vidroA.visible = placaFora.visible = false; }
+  for (const o of [paredeA, cascoA, vidroA, paredeExt, placaFora, tampao, stentA, flap, gColat]) { o.visible = o.visible && ARTERIAL; cenaV.add(o); }
+  if (!ARTERIAL) { cascoA.visible = paredeA.visible = vidroA.visible = placaFora.visible = false; }
   const ruido = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
   function montaArteria() {
     if (!ARTERIAL) return;
@@ -1212,7 +1243,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
       const luz = trombo ? 1 + 0.25 * b / Math.max(1, F) : ro;
       artR[k] = Math.max(0.07, luz * (1 - Math.min(p, 0.93))); artCX[k] = (trombo ? 0 : ox) + cx * luz; artCZ[k] = (trombo ? 0 : oz) + cz * luz; artL[k] = dom;
     }
-    const cor = gArt.attributes.color, alfa = gArt.attributes.placa, COLS = 73, baseCor = ehEnx ? [0.7, 0.74, 0.84] : v && v.fav ? [0.62, 0.34, 0.56] : [0.78, 0.3, 0.34];
+    const cor = gArt.attributes.color, alfa = gArt.attributes.placa, COLS = 73, baseCor = ehEnx ? [0.7, 0.74, 0.84] : v && v.fav ? [0.68, 0.36, 0.48] : [0.78, 0.3, 0.32];
     for (let i = 0; i < pa.count; i++) {
       const y = pa.getY(i), k = amostraArt(y), rl = artR[k], dx = baseA[2 * i], dz = baseA[2 * i + 1];
       const iv = Math.floor(i / COLS) * 72 + (i % COLS) % 72; // a costura do cilindro (coluna 0 = 72) recebe o mesmo ruído
@@ -1231,9 +1262,17 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
     for (let i = 0; i < pf0.count; i++) {
       const y = pf0.getY(i), k = amostraArt(y), r = artRO[k] * 1.04, tm = artTM[k], lam = 0.75 + 0.25 * Math.sin(y * 9);
       pf0.setXYZ(i, artOX[k] + baseF[2 * i] * r, y, artOZ[k] + baseF[2 * i + 1] * r);
-      corF.setXYZ(i, lerp(corV[0], COR_PLACA.trombo[0] * lam, tm), lerp(corV[1], COR_PLACA.trombo[1] * lam, tm), lerp(corV[2], COR_PLACA.trombo[2] * lam, tm)); alfaF.setX(i, lerp(0.12, 0.62, tm));
+      corF.setXYZ(i, lerp(corV[0], COR_PLACA.trombo[0] * lam, tm), lerp(corV[1], COR_PLACA.trombo[1] * lam, tm), lerp(corV[2], COR_PLACA.trombo[2] * lam, tm)); alfaF.setX(i, 0.07);
     }
-    pf0.needsUpdate = true; corF.needsUpdate = true; alfaF.needsUpdate = true; gFora.computeVertexNormals();
+    const corC = gFora.attributes.corte;
+    for (let i = 0; i < pf0.count; i++) { // o que preenche a parede cortada: placa, trombo mural ou só o músculo
+      const k = amostraArt(pf0.getY(i)), q = artL[k] >= 0 ? LES[artL[k]] : null, n = ruido(i * 3 + 1), tm = artTM[k];
+      let c = ehEnx ? [0.8, 0.84, 0.92] : [0.74, 0.3, 0.3];
+      if (q) { const tp = q.tipo === 'Mista' ? (n > 0.6 ? 'Calcificada' : 'Lipídica') : q.tipo, pc = tp === 'Lipídica' ? [0.93, 0.76, 0.4] : tp === 'Calcificada' ? [0.88, 0.85, 0.77] : COR_PLACA[tp] || [0.93, 0.76, 0.4], m = ss(0.02, 0.12, q.p * pesoLes(q, sDeY(pf0.getY(i)))); c = c.map((x, j) => lerp(x, pc[j], m)); }
+      if (tm > 0) c = c.map((x, j) => lerp(x, COR_PLACA.trombo[j] * (1.25 + 0.35 * Math.sin(pf0.getY(i) * 9)), tm));
+      corC.setXYZ(i, c[0], c[1], c[2]);
+    }
+    corC.needsUpdate = true; pf0.needsUpdate = true; corF.needsUpdate = true; alfaF.needsUpdate = true; gFora.computeVertexNormals();
     paredeExt.material.map = ehEnx ? texEnx : texAdv; paredeExt.material.needsUpdate = true;
     const ocq = LES.find((q) => q.oc);
     temTampao = !!ocq; tampao.visible = temTampao; if (ocq) { const ya = yDeS(ocq.a), yb = yDeS(ocq.b); tampao.scale.set(1, ya - yb, 1); tampao.position.set(0, (ya + yb) / 2, 0); }
@@ -1410,7 +1449,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   }
   // coágulo (MMSS): trombo parcial de um lado da luz, ou trombose oclusiva preenchendo a veia
   const gCoag = new T.SphereGeometry(1, 40, 28); { const p = gCoag.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.09 * Math.sin(x * 7 + y * 3) * Math.cos(z * 6 - y * 2); p.setXYZ(i, x * k, y, z * k); } gCoag.computeVertexNormals(); }
-  const coagulo = new T.Mesh(gCoag, new T.MeshStandardMaterial({ color: new T.Color(0x5a1018).convertSRGBToLinear(), roughness: 0.85 })); coagulo.visible = false; cenaV.add(coagulo);
+  const coagulo = new T.Mesh(gCoag, tecido(new T.MeshStandardMaterial({ color: 0x5a1620, roughness: 0.7 }), { prega: 0.08, fino: 0.03, umido: 0.25, manchas: 0.45 })); coagulo.visible = false; cenaV.add(coagulo);
   if (BRACO && $('rPe')) $('rPe').textContent = '↓ mão';
   if (CAROT && $('rPe') && $('rCor')) { $('rCor').textContent = '↓ coração'; $('rPe').textContent = '↑ cabeça'; } // carótidas: vista do vaso de ponta-cabeça (cabeça em cima, como o sangue sobe)
   if (AORTA && $('rPe')) $('rPe').textContent = '↓ pernas';
@@ -1787,9 +1826,9 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
       const pc = perfilArt(camV3.position.y);
       dentroF = 1 - ss(1.1, 3.2, Math.hypot(camV3.position.x - pc.cx, camV3.position.z - pc.cz));
       corFundo.copy(corFora).lerp(corDentro, dentroF);
-      renderer.setClearColor(corFundo); cenaV.fog.color.copy(corFundo); cenaV.fog.density = lerp(0.012, 0.085, dentroF);
+      renderer.setClearColor(corFundo); cenaV.fog.color.copy(corFundo); cenaV.fog.density = lerp(0.004, 0.15, dentroF);
       const ext = st.externa && st.nivel === 'veia'; paredeExt.visible = ext; vidroA.visible = !ext;
-      mVidro.opacity = 1 - dentroF; mPlacaFora.opacity = 1 - dentroF; tampao.material.opacity = 0.92 * (1 - dentroF); tampao.visible = temTampao && dentroF < 0.98 && !ext;
+      mVidro.opacity = 1 - dentroF; placaFora.visible = false; cascoA.visible = !ext && dentroF < 0.98; mFundoV.uniforms.op.value = 1 - dentroF; tampao.material.opacity = 0.92 * (1 - dentroF); tampao.visible = temTampao && dentroF < 0.98 && !ext;
       renderer.render(cenaV, camV3);
     } else {
       const alvoDil = alvoDilVeia(), e = estSel();
@@ -1805,8 +1844,8 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
       posiciona(true);
       dentroF = 1 - ss(1.1, 3.2, Math.hypot(camV3.position.x, camV3.position.z));
       corFundo.copy(corFora).lerp(corDentro, dentroF);
-      renderer.setClearColor(corFundo); cenaV.fog.color.copy(corFundo); cenaV.fog.density = lerp(0.012, 0.1, dentroF);
-      vidro.material.opacity = 0.07 * (1 - dentroF);
+      renderer.setClearColor(corFundo); cenaV.fog.color.copy(corFundo); cenaV.fog.density = lerp(0.004, 0.15, dentroF);
+      vidro.material.opacity = 0.05 * (1 - dentroF); mFundoV.uniforms.op.value = 1 - dentroF; cascoV.visible = dentroF < 0.98;
       renderer.render(cenaV, camV3);
     }
     atualizaFase(); desenhaDoppler(); atualizaRotulos(); atualizaRolagem();

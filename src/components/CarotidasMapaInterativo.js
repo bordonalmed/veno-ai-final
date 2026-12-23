@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useState } from "react";
+import { CorpoReal, Vaso, LinhaRotulo, HALO_2D, FONTE_2D } from "./Relevo2D";
 import { renderToStaticMarkup } from "react-dom/server";
 import { svgParaImagemDataUrl } from "../utils/svgParaImagem";
 import { catmullRom } from "../utils/vascularMapping";
@@ -66,15 +67,15 @@ const COR_REF = "#e8b4ae";
 
 function Rotulo({ chave, txt, lx, ly, ancora, alvo, ativo, onSelecionar, referencia }) {
   const fonte = referencia ? 8.5 : 10;
-  const w = txt.length * fonte * 0.6;
+  const w = txt.length * fonte * 0.53;
   const xa = ancora === "end" ? lx - w : lx;
   const xb = ancora === "end" ? lx : lx + w;
   const xLinha = Math.abs(alvo[0] - xa) < Math.abs(alvo[0] - xb) ? xa - 2 : xb + 2;
   return (
     <g style={onSelecionar ? { cursor: "pointer" } : undefined} onClick={onSelecionar ? () => onSelecionar(chave) : undefined}>
-      <line x1={alvo[0]} y1={alvo[1]} x2={xLinha} y2={ly} stroke={referencia ? "#d5c2b0" : "#9aa5b1"} strokeWidth={0.7} />
-      <text x={lx} y={ly + 3} fontFamily="monospace" fontSize={fonte} fontStyle={referencia ? "italic" : "normal"} fontWeight={ativo ? "bold" : "normal"}
-        fill={referencia ? "#9b8573" : ativo ? "#0b8ca0" : "#1a2530"} textAnchor={ancora}>{txt}</text>
+      <LinhaRotulo x1={alvo[0]} y1={alvo[1]} x2={xLinha} y2={ly} claro={referencia} />
+      <text x={lx} y={ly + 3} fontFamily={FONTE_2D} fontSize={fonte} fontStyle={referencia ? "italic" : "normal"} fontWeight={ativo ? "bold" : "normal"}
+        fill={referencia ? "#9b8573" : ativo ? "#0b8ca0" : "#1a2530"} textAnchor={ancora} {...HALO_2D}>{txt}</text>
     </g>
   );
 }
@@ -89,16 +90,12 @@ export function DesenhoCarotidas({ vessels, onSelecionar, selecionada, width = "
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${CAR_X0} 0 ${CAR_W} ${CAR_H}`} width={width} height={height} style={style}>
       <PadroesStent prefixo="car" />
-      <path d={SILHUETA} fill="#f3d9bb" stroke="#a97a4e" strokeWidth={1.5} />
-      {/* mandíbula, coluna cervical e clavículas: referência anatômica */}
-      <path d={catmullRom([[100, 24], [150, 48], [230, 60], [310, 48], [360, 24]], false)} fill="none" stroke="#c9a27a" strokeWidth={2} opacity={0.7} />
-      {Array.from({ length: 12 }, (_, i) => (
-        <rect key={i} x={214} y={34 + i * 30} width={32} height={22} rx={5} fill="#ead0b4" stroke="#d5b796" strokeWidth={0.9} />
-      ))}
+      <CorpoReal nome="PESCOCO" contorno={SILHUETA} />
+      {/* clavículas: referência anatômica */}
       {[[[204, 438], [150, 424], [90, 418], [30, 426]], espelho([[204, 438], [150, 424], [90, 418], [30, 426]])].map((pts, i) => (
-        <path key={i} d={catmullRom(pts, false)} fill="none" stroke="#c9a27a" strokeWidth={2.4} strokeLinecap="round" opacity={0.7} />
+        <path key={i} d={catmullRom(pts, false)} fill="none" stroke="#c9a27a" strokeWidth={2.4} strokeLinecap="round" opacity={0.5} />
       ))}
-      {REFERENCIAS.map((c, i) => <path key={i} d={fita(c)} fill={COR_REF} />)}
+      {REFERENCIAS.map((c, i) => <Vaso key={i} d={fita(c)} fill={COR_REF} sombra={false} />)}
 
       {ORDEM_DESENHO.map((k) => {
         const g = GEOMETRIA_CAROTIDAS[k];
@@ -116,13 +113,13 @@ export function DesenhoCarotidas({ vessels, onSelecionar, selecionada, width = "
         const [txt, ly] = GEOMETRIA_CAROTIDAS[k].rotulo;
         const direito = DIREITOS.includes(k);
         return (
-          <Rotulo key={k} chave={k} txt={txt} lx={direito ? 86 : 374} ly={ly} ancora={direito ? "end" : "start"}
+          <Rotulo key={k} chave={k} txt={txt} lx={direito ? 66 : 394} ly={ly} ancora={direito ? "end" : "start"}
             alvo={alvoRotulo(k, ly)} ativo={selecionada === k} onSelecionar={onSelecionar} />
         );
       })}
-      <text x={CAR_X0 + 6} y={14} fontFamily="sans-serif" fontSize="10" fontWeight="bold" fill="#5c6b78">DIREITA</text>
-      <text x={CAR_X0 + CAR_W - 6} y={14} fontFamily="sans-serif" fontSize="10" fontWeight="bold" fill="#5c6b78" textAnchor="end">ESQUERDA</text>
-      <text x={CAR_X0 + CAR_W - 6} y={CAR_H - 8} fontFamily="monospace" fontSize="12" textAnchor="end" fill="#5c6b78">Visão anterior</text>
+      <text x={CAR_X0 + 6} y={14} fontFamily={FONTE_2D} fontSize="10" fontWeight="bold" fill="#5c6b78">DIREITA</text>
+      <text x={CAR_X0 + CAR_W - 6} y={14} fontFamily={FONTE_2D} fontSize="10" fontWeight="bold" fill="#5c6b78" textAnchor="end">ESQUERDA</text>
+      <text x={CAR_X0 + CAR_W - 6} y={CAR_H - 8} fontFamily={FONTE_2D} fontSize="12" textAnchor="end" fill="#5c6b78">Visão anterior</text>
     </svg>
   );
 }

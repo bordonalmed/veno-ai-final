@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useState } from "react";
+import { CorpoReal, Vaso, VasoLinha, LinhaRotulo, FONTE_2D } from "./Relevo2D";
 import { renderToStaticMarkup } from "react-dom/server";
 import { svgParaImagemDataUrl } from "../utils/svgParaImagem";
 import {
@@ -80,8 +81,7 @@ function DesenhoEnxerto({ enxerto }) {
   return (
     <g pointerEvents="none">
       <path d={d} fill="none" stroke="#ffffff" strokeWidth={8} strokeLinecap="round" opacity={0.85} />
-      <path d={d} fill="none" stroke={ocluido ? COR_ENXERTO.ocluido : COR_ENXERTO.pervio} strokeWidth={5.5} strokeLinecap="round"
-        strokeDasharray={ocluido ? "6 4" : undefined} />
+      <VasoLinha d={d} cor={ocluido ? COR_ENXERTO.ocluido : COR_ENXERTO.pervio} w={5.5} dash={ocluido ? "6 4" : undefined} />
       {marca && estenose && <circle cx={marca[0]} cy={marca[1]} r={5} fill="none" stroke={COR_LESAO_ENXERTO} strokeWidth={2.4} />}
       {marca && ocluido && <circle cx={marca[0]} cy={marca[1]} r={4.5} fill={COR_ARTERIA.ocluida} />}
     </g>
@@ -199,7 +199,7 @@ export function DesenhoMMIIArterial({ lado, arterias, enxerto, onSelecionar, sel
         ))}
       </defs>
       <g transform={mirrorTransform}>
-        <path d={POSTERIOR_SILHOUETTE} fill="#f3d9bb" stroke="#a97a4e" strokeWidth={1.5} />
+        <CorpoReal nome="PERNA_ARTERIAL" contorno={POSTERIOR_SILHOUETTE} />
         {ARTERIAS.map((nome) => {
           const g = GEOMETRIA_ARTERIAS[nome];
           const v = a[nome];
@@ -220,10 +220,10 @@ export function DesenhoMMIIArterial({ lado, arterias, enxerto, onSelecionar, sel
               {ativo && (
                 <path d={catmullRom(g.spine, false)} fill="none" stroke="#0eb8d0" strokeOpacity={0.55} strokeWidth={Math.max(...g.half) * 2 + 5} strokeLinecap="round" />
               )}
-              <path d={ribbonPath(g.spine, g.half)} fill={ocluida ? COR_ARTERIA.normal : corBase(v)} />
+              <Vaso d={ribbonPath(g.spine, g.half)} fill={ocluida ? COR_ARTERIA.normal : corBase(v)} />
               {ocluida && (() => {
                 const [ya, yb] = faixaDoTerco(g.spine, v.localizacaoOclusao);
-                return <path d={fitaVeiaSimples(g.spine, g.half, ya, yb)} fill={COR_ARTERIA.ocluida} />;
+                return <Vaso d={fitaVeiaSimples(g.spine, g.half, ya, yb)} fill={COR_ARTERIA.ocluida} sombra={false} />;
               })()}
               {v.stent && v.stent !== "Ausente" && (
                 <>
@@ -254,7 +254,7 @@ export function DesenhoMMIIArterial({ lado, arterias, enxerto, onSelecionar, sel
               {!ocluida && LETRA_ONDA[v.tipoOnda] && (
                 <g>
                   <circle cx={bx} cy={by} r={5.2} fill="#ffffff" stroke="#2b2f33" strokeWidth={0.8} />
-                  <text x={bx} y={by + 2.6} fontFamily="monospace" fontSize="7" fontWeight="bold" fill="#2b2f33" textAnchor="middle"
+                  <text x={bx} y={by + 2.6} fontFamily={FONTE_2D} fontSize="7" fontWeight="bold" fill="#2b2f33" textAnchor="middle"
                     transform={mirrored ? `translate(${2 * bx},0) scale(-1,1)` : undefined}>{LETRA_ONDA[v.tipoOnda]}</text>
                 </g>
               )}
@@ -273,15 +273,15 @@ export function DesenhoMMIIArterial({ lado, arterias, enxerto, onSelecionar, sel
         const xl = medial ? 72 : 228;
         return (
           <g key={nome} style={interativo ? { cursor: "pointer" } : undefined} onClick={interativo ? () => onSelecionar(nome) : undefined}>
-            <line x1={mx(p[0])} y1={p[1]} x2={mx(xl + (medial ? 4 : -4))} y2={y} stroke="#9aa5b1" strokeWidth={0.8} />
-            <text x={mx(xl)} y={y + 3} fontFamily="monospace" fontSize="10" fontWeight={selecionada === nome ? "bold" : "normal"}
+            <LinhaRotulo x1={mx(p[0])} y1={p[1]} x2={mx(xl + (medial ? 4 : -4))} y2={y} />
+            <text x={mx(xl)} y={y + 3} fontFamily={FONTE_2D} fontSize="10" fontWeight={selecionada === nome ? "bold" : "normal"}
               fill={selecionada === nome ? "#0b8ca0" : "#1a2530"} textAnchor={medial !== mirrored ? "end" : "start"}>{txt}</text>
           </g>
         );
       })}
-      <text x={mx(14)} y={14} fontFamily="sans-serif" fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "end" : "start"}>medial</text>
-      <text x={mx(286)} y={14} fontFamily="sans-serif" fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "start" : "end"}>lateral</text>
-      <text x={DESENHO_W / 2} y={DESENHO_H - 8} fontFamily="monospace" fontSize="13" textAnchor="middle" fill="#5c6b78">Visão anterior</text>
+      <text x={mx(14)} y={14} fontFamily={FONTE_2D} fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "end" : "start"}>medial</text>
+      <text x={mx(286)} y={14} fontFamily={FONTE_2D} fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "start" : "end"}>lateral</text>
+      <text x={DESENHO_W / 2} y={DESENHO_H - 8} fontFamily={FONTE_2D} fontSize="13" textAnchor="middle" fill="#5c6b78">Visão anterior</text>
     </svg>
   );
 }

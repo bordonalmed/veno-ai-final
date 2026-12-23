@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useId, useState } from "react";
+import { CorpoReal, Vaso, VasoLinha, LinhaRotulo, HALO_2D, FONTE_2D } from "./Relevo2D";
 import { renderToStaticMarkup } from "react-dom/server";
 import { svgParaImagemDataUrl } from "../utils/svgParaImagem";
 import { criarCurva, pontoEm, fita, linha, fitaFusiforme } from "../utils/curvas";
@@ -153,11 +154,11 @@ function DesenhoFistula({ enx }) {
   return (
     <g style={{ pointerEvents: "none" }}>
       {enx.hematoma && <ellipse cx={anast.x} cy={anast.y} rx={13} ry={9} fill="#f1c40f" opacity={0.35} />}
-      {enx.aneurisma && !ocluida && (
-        <path d={fitaFusiforme(c, Math.max(0, tAneur - 0.08), Math.min(1, tAneur + 0.08), kAneur)} fill={cor} stroke="#5b2c6f" strokeWidth={0.8} />
-      )}
       <path d={linha(c)} fill="none" stroke="#ffffff" strokeWidth={c.amostras[0].hw * 2 + 3} strokeLinecap="round" opacity={0.9} />
-      <path d={linha(c)} fill="none" stroke={cor} strokeWidth={c.amostras[0].hw * 2} strokeLinecap="round" strokeDasharray={ocluida ? "6 4" : undefined} />
+      <VasoLinha d={linha(c)} cor={cor} w={c.amostras[0].hw * 2} dash={ocluida ? "6 4" : undefined} />
+      {enx.aneurisma && !ocluida && (
+        <Vaso d={fitaFusiforme(c, Math.max(0, tAneur - 0.08), Math.min(1, tAneur + 0.08), kAneur)} fill={cor} stroke="#5b2c6f" strokeWidth={0.8} />
+      )}
       {enx.tromboParcial && !ocluida && <path d={fita(c, Math.max(0, tAneur - 0.06), Math.min(1, tAneur + 0.06), 0.45)} fill={COR_ART.trombo} />}
       {enx.estenose && !central && (() => { const p = pontoEm(c, tEst); return <circle cx={p.x} cy={p.y} r={6.5} fill="none" stroke={COR_LESAO_ENXERTO} strokeWidth={2.4} />; })()}
       {marcaCentral}
@@ -182,15 +183,15 @@ export function DesenhoFAV({ lado, extra, onSelecionar, selecionado, width = "10
       <g transform={mirrored ? `translate(${BRACO_W},0) scale(-1,1)` : undefined}>
         <PadroesStent prefixo="fav" />
         <clipPath id={clip}><path d={SILHUETA_BRACO} /></clipPath>
-        <path d={SILHUETA_BRACO} fill="#f3d9bb" stroke="#a97a4e" strokeWidth={1.5} />
-        <path d={CLAVICULA} fill="none" stroke="#c9a27a" strokeWidth={2.2} strokeLinecap="round" opacity={0.7} />
+        <CorpoReal nome="BRACO" contorno={SILHUETA_BRACO} />
+        <path d={CLAVICULA} fill="none" stroke="#c9a27a" strokeWidth={2.2} strokeLinecap="round" opacity={0.45} />
         {/* nada do desenho sai da silhueta do membro */}
         <g clipPath={`url(#${clip})`}>
         {CURVAS_BRAQUIAIS.map((c, i) => <path key={i} d={fita(c)} fill={veiaRuim("Veias Braquiais") ? COR_VEIA_RUIM : COR_VEIA} opacity={confeccao ? 0.7 : 0.4} />)}
-        {ARTERIAS_DESENHO.map((n) => <path key={n} d={fita(CURVAS_ART[n])} fill={COR_ART.normal} />)}
+        {ARTERIAS_DESENHO.map((n) => <Vaso key={n} d={fita(CURVAS_ART[n])} fill={COR_ART.normal} />)}
         <path d={linha(ARCO_PALMAR)} fill="none" stroke="#e8b4ae" strokeWidth={2} />
-        {VEIAS_DESENHO.map((n) => <path key={n} d={fita(CURVAS_VEI[n])} fill={veiaRuim(n) ? COR_VEIA_RUIM : COR_VEIA} opacity={confeccao ? 1 : 0.55} />)}
-        <path d={fita(CURVA_BRAQUIOCEFALICA)} fill="#a9c6e2" opacity={confeccao ? 1 : 0.7} />
+        {VEIAS_DESENHO.map((n) => <g key={n} opacity={confeccao ? 1 : 0.55}><Vaso d={fita(CURVAS_VEI[n])} fill={veiaRuim(n) ? COR_VEIA_RUIM : COR_VEIA} /></g>)}
+        <g opacity={confeccao ? 1 : 0.7}><Vaso d={fita(CURVA_BRAQUIOCEFALICA)} fill="#a9c6e2" sombra={false} /></g>
         {!confeccao && <DesenhoFistula enx={enx} />}
         {!confeccao && <DesenhoStentFAV enx={enx} />}
         {!confeccao && onSelecionar && CURVAS_FAV[enx.tipo] && (
@@ -203,12 +204,12 @@ export function DesenhoFAV({ lado, extra, onSelecionar, selecionado, width = "10
       {ROTULOS.map(([txt, lx, ly, nome, tipo]) => {
         const [ax, ay] = alvo(nome, tipo, ly);
         const fonte = lx < 60 ? 9 : 10;
-        const w = txt.length * fonte * 0.6;
+        const w = txt.length * fonte * 0.53;
         const xLinha = ax > lx ? lx + w + 3 : lx - 3;
         return (
           <g key={txt + ly}>
-            <line x1={mx(ax)} y1={ay} x2={mx(xLinha)} y2={ly} stroke="#9aa5b1" strokeWidth={0.8} />
-            <text x={mx(lx)} y={ly + 3} fontFamily="monospace" fontSize={fonte} fill="#1a2530" textAnchor={mirrored ? "end" : "start"}>{txt}</text>
+            <LinhaRotulo x1={mx(ax)} y1={ay} x2={mx(xLinha)} y2={ly} />
+            <text x={mx(lx)} y={ly + 3} fontFamily={FONTE_2D} fontSize={fonte} fill="#1a2530" textAnchor={mirrored ? "end" : "start"} {...HALO_2D}>{txt}</text>
           </g>
         );
       })}
@@ -218,7 +219,7 @@ export function DesenhoFAV({ lado, extra, onSelecionar, selecionado, width = "10
         return (
           <g>
             <circle cx={mx(p.x)} cy={p.y} r={6} fill="#ffffff" stroke={COR_LESAO_ENXERTO} strokeWidth={1.4} />
-            <text x={mx(p.x)} y={p.y + 3} fontFamily="monospace" fontSize={8} fontWeight="bold" fill={COR_LESAO_ENXERTO} textAnchor="middle">R</text>
+            <text x={mx(p.x)} y={p.y + 3} fontFamily={FONTE_2D} fontSize={8} fontWeight="bold" fill={COR_LESAO_ENXERTO} textAnchor="middle">R</text>
           </g>
         );
       })()}
@@ -235,7 +236,7 @@ export function DesenhoFAV({ lado, extra, onSelecionar, selecionado, width = "10
             {ativo && <circle cx={mx(px)} cy={py} r={10} fill="#0eb8d0" opacity={0.35} />}
             <circle cx={mx(px)} cy={py} r={5.2} fill={corPonto(sitio, s)} stroke={ehArterial(sitio) ? "#7b241c" : "#174f80"} strokeWidth={1.6} />
             {valor && (
-              <text x={mx(px) + (esquerda ? -8 : 8)} y={py + 3.5} fontFamily="sans-serif" fontSize={9.5} fontWeight="bold"
+              <text x={mx(px) + (esquerda ? -8 : 8)} y={py + 3.5} fontFamily={FONTE_2D} fontSize={9.5} fontWeight="bold"
                 fill="#1a2530" stroke="#ffffff" strokeWidth={2.6} paintOrder="stroke" textAnchor={esquerda ? "end" : "start"}>{valor}</text>
             )}
             {onSelecionar && <circle cx={mx(px)} cy={py} r={11} fill="#000" opacity={0.001} />}
@@ -243,9 +244,9 @@ export function DesenhoFAV({ lado, extra, onSelecionar, selecionado, width = "10
         );
       })}
 
-      <text x={mx(12)} y={14} fontFamily="sans-serif" fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "end" : "start"}>lateral</text>
-      <text x={mx(292)} y={14} fontFamily="sans-serif" fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "start" : "end"}>medial</text>
-      <text x={mx(222)} y={BRACO_H - 8} fontFamily="monospace" fontSize="11" textAnchor="middle" fill="#5c6b78">{lado === "Esquerdo" ? "MSE" : "MSD"} - Visão anterior</text>
+      <text x={mx(12)} y={14} fontFamily={FONTE_2D} fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "end" : "start"}>lateral</text>
+      <text x={mx(292)} y={14} fontFamily={FONTE_2D} fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "start" : "end"}>medial</text>
+      <text x={mx(222)} y={BRACO_H - 8} fontFamily={FONTE_2D} fontSize="11" textAnchor="middle" fill="#5c6b78">{lado === "Esquerdo" ? "MSE" : "MSD"} - Visão anterior</text>
     </svg>
   );
 }

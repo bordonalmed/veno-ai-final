@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useState } from "react";
+import { CorpoReal, Vaso, LinhaRotulo, HALO_2D, FONTE_2D } from "./Relevo2D";
 import { renderToStaticMarkup } from "react-dom/server";
 import { svgParaImagemDataUrl } from "../utils/svgParaImagem";
 import { catmullRom } from "../utils/vascularMapping";
@@ -190,16 +191,16 @@ function DesenhoEndoprotese({ enx }) {
 
 function Rotulo({ chave, txt, lx, ly, ancora, alvo, ativo, onSelecionar, referencia }) {
   const fonte = referencia ? 8.5 : 10;
-  const w = txt.length * fonte * 0.6;
+  const w = txt.length * fonte * 0.53;
   // a linha sai do vaso e chega na ponta do texto mais próxima dele
   const xa = ancora === "end" ? lx - w : lx;
   const xb = ancora === "end" ? lx : lx + w;
   const xLinha = Math.abs(alvo[0] - xa) < Math.abs(alvo[0] - xb) ? xa - 2 : xb + 2;
   return (
     <g style={onSelecionar ? { cursor: "pointer" } : undefined} onClick={onSelecionar ? () => onSelecionar(chave) : undefined}>
-      <line x1={alvo[0]} y1={alvo[1]} x2={xLinha} y2={ly} stroke={referencia ? "#d5c2b0" : "#9aa5b1"} strokeWidth={0.7} />
-      <text x={lx} y={ly + 3} fontFamily="monospace" fontSize={fonte} fontStyle={referencia ? "italic" : "normal"} fontWeight={ativo ? "bold" : "normal"}
-        fill={referencia ? "#9b8573" : ativo ? "#0b8ca0" : "#1a2530"} textAnchor={ancora}>{txt}</text>
+      <LinhaRotulo x1={alvo[0]} y1={alvo[1]} x2={xLinha} y2={ly} claro={referencia} />
+      <text x={lx} y={ly + 3} fontFamily={FONTE_2D} fontSize={fonte} fontStyle={referencia ? "italic" : "normal"} fontWeight={ativo ? "bold" : "normal"}
+        fill={referencia ? "#9b8573" : ativo ? "#0b8ca0" : "#1a2530"} textAnchor={ancora} {...HALO_2D}>{txt}</text>
     </g>
   );
 }
@@ -220,7 +221,7 @@ export function DesenhoAortaIliacas({ arterias, extra, onSelecionar, selecionada
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${ABD_X0} 0 ${ABD_W} ${ABD_H}`} width={width} height={height} style={style}>
       <PadroesStent prefixo="ao" />
-      <path d={SILHUETA_ABDOME} fill="#f3d9bb" stroke="#a97a4e" strokeWidth={1.5} />
+      <CorpoReal nome="ABDOME" contorno={SILHUETA_ABDOME} />
       {/* rebordos costais, umbigo e ligamentos inguinais: referência anatômica */}
       {[[[150, 26], [122, 46], [92, 78], [66, 118]], espelho([[150, 26], [122, 46], [92, 78], [66, 118]])].map((pts, i) => (
         <path key={i} d={catmullRom(pts, false)} fill="none" stroke="#c9a27a" strokeWidth={1.6} opacity={0.7} />
@@ -230,9 +231,9 @@ export function DesenhoAortaIliacas({ arterias, extra, onSelecionar, selecionada
         <path key={i} d={catmullRom(pts, false)} fill="none" stroke="#c9a27a" strokeWidth={1.1} strokeDasharray="4 3" opacity={0.8} />
       ))}
       {/* rins */}
-      <ellipse cx={92} cy={130} rx={16} ry={28} transform="rotate(12 92 130)" fill="#ead0b4" stroke="#c9a27a" strokeWidth={1.1} />
-      <ellipse cx={208} cy={120} rx={16} ry={28} transform="rotate(-12 208 120)" fill="#ead0b4" stroke="#c9a27a" strokeWidth={1.1} />
-      {REFERENCIAS.map((c, i) => <path key={i} d={fita(c)} fill={COR_REF} />)}
+      <ellipse cx={92} cy={130} rx={16} ry={28} transform="rotate(12 92 130)" fill="#b5654a" fillOpacity={0.3} stroke="#a05a40" strokeOpacity={0.5} strokeWidth={1} />
+      <ellipse cx={208} cy={120} rx={16} ry={28} transform="rotate(-12 208 120)" fill="#b5654a" fillOpacity={0.3} stroke="#a05a40" strokeOpacity={0.5} strokeWidth={1} />
+      {REFERENCIAS.map((c, i) => <Vaso key={i} d={fita(c)} fill={COR_REF} sombra={false} />)}
 
       {/* saco aneurismático tratado (endoprótese): cinza = trombosado */}
       {temSaco && (
@@ -271,9 +272,9 @@ export function DesenhoAortaIliacas({ arterias, extra, onSelecionar, selecionada
             ativo={selecionada === nome} onSelecionar={onSelecionar} />
         );
       })}
-      <text x={-74} y={12} fontFamily="sans-serif" fontSize="10" fill="#5c6b78">direita</text>
-      <text x={374} y={12} fontFamily="sans-serif" fontSize="10" fill="#5c6b78" textAnchor="end">esquerda</text>
-      <text x={374} y={ABD_H - 6} fontFamily="monospace" fontSize="12" textAnchor="end" fill="#5c6b78">Visão anterior</text>
+      <text x={-74} y={12} fontFamily={FONTE_2D} fontSize="10" fill="#5c6b78">direita</text>
+      <text x={374} y={12} fontFamily={FONTE_2D} fontSize="10" fill="#5c6b78" textAnchor="end">esquerda</text>
+      <text x={374} y={ABD_H - 6} fontFamily={FONTE_2D} fontSize="12" textAnchor="end" fill="#5c6b78">Visão anterior</text>
     </svg>
   );
 }
