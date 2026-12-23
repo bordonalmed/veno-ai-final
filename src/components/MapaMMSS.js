@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useId, useState } from "react";
+import { CorpoReal, Vaso, LinhaRotulo, HALO_2D, FONTE_2D } from "./Relevo2D";
 import { renderToStaticMarkup } from "react-dom/server";
 import { svgParaImagemDataUrl } from "../utils/svgParaImagem";
 import { catmullRom } from "../utils/vascularMapping";
@@ -89,13 +90,13 @@ function Rotulos({ itens, mirrored, selecionada, onSelecionar }) {
   return itens.map(({ chave, txt, lx, ly, alvo }) => {
     const ativo = selecionada === chave;
     const fonte = lx < 60 ? 9 : 10; // margem lateral é estreita
-    const w = txt.length * fonte * 0.6;
+    const w = txt.length * fonte * 0.53;
     const xLinha = alvo[0] > lx ? lx + w + 3 : lx - 3;
     return (
       <g key={chave} style={onSelecionar ? { cursor: "pointer" } : undefined} onClick={onSelecionar ? () => onSelecionar(chave) : undefined}>
-        <line x1={mx(alvo[0])} y1={alvo[1]} x2={mx(xLinha)} y2={ly} stroke="#9aa5b1" strokeWidth={0.8} />
-        <text x={mx(lx)} y={ly + 3} fontFamily="monospace" fontSize={fonte} fontWeight={ativo ? "bold" : "normal"}
-          fill={ativo ? "#0b8ca0" : "#1a2530"} textAnchor={mirrored ? "end" : "start"}>{txt}</text>
+        <LinhaRotulo x1={mx(alvo[0])} y1={alvo[1]} x2={mx(xLinha)} y2={ly} />
+        <text x={mx(lx)} y={ly + 3} fontFamily={FONTE_2D} fontSize={fonte} fontWeight={ativo ? "bold" : "normal"}
+          fill={ativo ? "#0b8ca0" : "#1a2530"} textAnchor={mirrored ? "end" : "start"} {...HALO_2D}>{txt}</text>
       </g>
     );
   });
@@ -109,14 +110,14 @@ function Moldura({ mirrored, children, rodape }) {
       <g transform={mirrored ? `translate(${BRACO_W},0) scale(-1,1)` : undefined}>
         {/* nada do desenho sai da silhueta do membro */}
         <clipPath id={clip}><path d={SILHUETA_BRACO} /></clipPath>
-        <path d={SILHUETA_BRACO} fill="#f3d9bb" stroke="#a97a4e" strokeWidth={1.5} />
+        <CorpoReal nome="BRACO" contorno={SILHUETA_BRACO} />
         {/* clavícula (referência) */}
-        <path d={CLAVICULA} fill="none" stroke="#c9a27a" strokeWidth={2.2} strokeLinecap="round" opacity={0.7} />
+        <path d={CLAVICULA} fill="none" stroke="#c9a27a" strokeWidth={2.2} strokeLinecap="round" opacity={0.45} />
         <g clipPath={`url(#${clip})`}>{children}</g>
       </g>
-      <text x={mx(12)} y={14} fontFamily="sans-serif" fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "end" : "start"}>lateral</text>
-      <text x={mx(292)} y={14} fontFamily="sans-serif" fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "start" : "end"}>medial</text>
-      <text x={mx(232)} y={BRACO_H - 8} fontFamily="monospace" fontSize="13" textAnchor="middle" fill="#5c6b78">{rodape}</text>
+      <text x={mx(12)} y={14} fontFamily={FONTE_2D} fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "end" : "start"}>lateral</text>
+      <text x={mx(292)} y={14} fontFamily={FONTE_2D} fontSize="9" fill="#5c6b78" textAnchor={mirrored ? "start" : "end"}>medial</text>
+      <text x={mx(232)} y={BRACO_H - 8} fontFamily={FONTE_2D} fontSize="13" textAnchor="middle" fill="#5c6b78">{rodape}</text>
     </>
   );
 }
@@ -145,8 +146,8 @@ export function DesenhoMMSSArterial({ lado, arterias, onSelecionar, selecionada,
       <PadroesStent prefixo={`mmss-${sufixo}`} />
       <Moldura mirrored={mirrored} rodape="Visão anterior">
         {/* arco aórtico, carótida comum e arco palmar: só referência, não editáveis */}
-        <path d={fita(criarCurva(P([[300, 214], [288, 196], [276, 182]]), 6))} fill="#e8b4ae" />
-        <path d={fita(criarCurva(P(mirrored ? [[272, 176], [262, 120], [252, 60], [248, 0]] : [[262, 128], [256, 70], [250, 0]]), 3.6))} fill="#e8b4ae" />
+        <Vaso d={fita(criarCurva(P([[300, 214], [288, 196], [276, 182]]), 6))} fill="#e8b4ae" sombra={false} />
+        <Vaso d={fita(criarCurva(P(mirrored ? [[272, 176], [262, 120], [252, 60], [248, 0]] : [[262, 128], [256, 70], [250, 0]]), 3.6))} fill="#e8b4ae" sombra={false} />
         <path d={linha(criarCurva(P([[76, 566], [80, 596], [92, 606], [104, 596], [108, 566]]), 1))} fill="none" stroke="#e8b4ae" strokeWidth={2} />
         {nomes.map((nome) => {
           const g = geometriaArteria(nome, lado);
@@ -218,7 +219,7 @@ export function DesenhoMMSSVenoso({ lado, veias, extra, onSelecionar, selecionad
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${BRACO_W} ${BRACO_H}`} width={width} height={height} style={style}>
       <Moldura mirrored={mirrored} rodape="Visão anterior">
         {/* tronco venoso braquiocefálico: só referência */}
-        <path d={fita(criarCurva(P([[226, 118], [248, 140], [264, 176], [272, 230]]), 4.8))} fill="#a9c6e2" />
+        <Vaso d={fita(criarCurva(P([[226, 118], [248, 140], [264, 176], [272, 230]]), 4.8))} fill="#a9c6e2" sombra={false} />
         {ordem.map((nome) => {
           const est = v[nome];
           if (!VEI[nome] || !est) return null;
@@ -234,7 +235,7 @@ export function DesenhoMMSSVenoso({ lado, veias, extra, onSelecionar, selecionad
                   {est.status === "Ausente" ? (
                     <path d={fita(c)} fill="none" stroke={cor} strokeWidth={0.9} strokeDasharray="3 2" />
                   ) : (
-                    <path d={fita(c)} fill={cor} />
+                    <Vaso d={fita(c)} fill={cor} />
                   )}
                   {est.status === "Trombose parcial (não oclusiva)" && <path d={fita(c, 0.15, 0.85, 0.5)} fill={COR_VEIA["Trombose oclusiva"]} />}
                   {cateterVeia === nome && <path d={linha(c, 0, 1, 0)} fill="none" stroke="#f1c40f" strokeWidth={1.2} strokeDasharray="4 2" />}
@@ -246,7 +247,7 @@ export function DesenhoMMSSVenoso({ lado, veias, extra, onSelecionar, selecionad
                 return (
                   <g>
                     <circle cx={p.x} cy={p.y} r={5.4} fill="#ffffff" stroke="#2b2f33" strokeWidth={0.8} />
-                    <text x={p.x} y={p.y + 2.6} fontFamily="monospace" fontSize="7" fontWeight="bold" fill="#2b2f33" textAnchor="middle"
+                    <text x={p.x} y={p.y + 2.6} fontFamily={FONTE_2D} fontSize="7" fontWeight="bold" fill="#2b2f33" textAnchor="middle"
                       transform={mirrored ? `translate(${2 * p.x},0) scale(-1,1)` : undefined}>C</text>
                   </g>
                 );

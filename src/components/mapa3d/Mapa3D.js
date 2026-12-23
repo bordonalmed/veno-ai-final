@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import "./Mapa3D.css";
 import { iniciarMapa3D } from "./motorMapa3D";
+import { carregarCorpo } from "./corpoReal";
 import { normalizarVarizesLado } from "../../utils/mmiiVenosoLaudo";
 
 // Visão 3D do Map do MMII Venoso. Monta a perna a partir dos achados do lado
@@ -52,9 +53,20 @@ export default function Mapa3D(props) {
     } : {};
     opcoes.modo = ["arterial", "mmssVenoso", "mmssArterial", "fav", "carotidas", "aorta"].includes(p.modo) ? p.modo : "venoso";
     opcoes.paciente = !editavel && !p.demo; // demo (vitrine): só olhar, mas com o Doppler
-    const parar = iniciarMapa3D(raiz.current, montarExame(p), p.lado, opcoes);
-    motor.current = parar;
-    return () => { motor.current = null; parar(); };
+    let vivo = true, parar = null;
+    carregarCorpo(opcoes.modo).then((corpo) => {
+      if (!vivo) return;
+      opcoes.corpo = corpo;
+      const u = ultimas.current; // o exame pode ter mudado enquanto a malha baixava
+      parar = iniciarMapa3D(raiz.current, montarExame(u), u.lado, opcoes);
+      motor.current = parar;
+      if (u.ferramenta && parar.caneta) parar.caneta(u.ferramenta);
+    }).catch((e) => {
+      console.error("3D:", e);
+      const veu = vivo && raiz.current && raiz.current.querySelector('[data-m3d="veu"]');
+      if (veu) veu.textContent = "Não foi possível abrir o 3D. Confira a internet e tente de novo.";
+    });
+    return () => { vivo = false; motor.current = null; if (parar) parar(); };
   }, []);
 
   // achado ou traço mudou: refaz a perna sem recriar o 3D

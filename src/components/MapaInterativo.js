@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useRef, useState } from "react";
+import { CorpoReal, Vaso, VasoLinha, BrilhoPonto, LinhaRotulo, FONTE_2D } from "./Relevo2D";
 import { FiEdit2, FiRotateCcw, FiTrash2, FiCheck } from "react-icons/fi";
 import { FaEraser } from "react-icons/fa";
 import MapaLayout from "./MapaLayout";
@@ -20,6 +21,7 @@ import {
   espelharAnterior,
   espelharSpineAnterior,
   dentroDaPerna,
+  interpAt,
   trianguloPontos,
   PERFURANTE_TRIANGULO_RAIO,
 } from "../utils/vascularMapping";
@@ -329,7 +331,7 @@ export function DesenhoMMIIVenoso({
       <>
         {tracos.map((t, i) => (t.vista === vista ? (
           <g key={`traco-${i}`}>
-            <path d={caminhoTraco(naPerna(t))} fill="none" stroke={VARIZ_CORES[t.tipo]} strokeWidth={TRACO_LARGURA[t.tipo]} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+            <VasoLinha d={caminhoTraco(naPerna(t))} cor={VARIZ_CORES[t.tipo]} w={TRACO_LARGURA[t.tipo]} />
             {apagando && (
               <path
                 d={caminhoTraco(naPerna(t))} fill="none" stroke="#000" strokeOpacity={0.001} strokeWidth={14} strokeLinecap="round"
@@ -340,7 +342,7 @@ export function DesenhoMMIIVenoso({
           </g>
         ) : null))}
         {tracoAtual && tracoAtual.vista === vista && (
-          <path d={caminhoTraco(tracoAtual.pts)} fill="none" stroke={VARIZ_CORES[tracoAtual.tipo]} strokeWidth={TRACO_LARGURA[tracoAtual.tipo]} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+          <VasoLinha d={caminhoTraco(tracoAtual.pts)} cor={VARIZ_CORES[tracoAtual.tipo]} w={TRACO_LARGURA[tracoAtual.tipo]} />
         )}
       </>
     );
@@ -395,24 +397,37 @@ export function DesenhoMMIIVenoso({
     .filter(Boolean);
 
   const colMedial = COLS[0], colPosterior = COLS[1];
+  // rótulo fora da perna, com linha até o vaso (r: raio do ponto, para a linha parar na borda dele)
+  const chamada = (txt, lx, ly, ax, ay, r = 0) => {
+    const esquerda = lx < ax;
+    return (
+      <g pointerEvents="none">
+        <LinhaRotulo x1={mx(ax + (esquerda ? -r : r))} y1={ay} x2={mx(lx + (esquerda ? 3 : -3))} y2={ly} />
+        <text x={mx(lx)} y={ly + 3.4} fontFamily={FONTE_2D} fontSize="10.5" fontWeight="600" fill="#1a2530" textAnchor={esquerda !== mirrored ? "end" : "start"}>{txt}</text>
+      </g>
+    );
+  };
 
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} width={width} height={height} style={riscando ? { ...style, touchAction: "none", userSelect: "none" } : style}>
       {/* MEDIAL: JSF + Safena Magna + Femoral Comum/Superficial/Profunda + perfurantes */}
       <g transform={`translate(${colMedial.tx},${VIEW_TY})`}>
         <g transform={mirrorTransform}>
-          <path d={MEDIAL_SILHOUETTE} fill="#f3d9bb" stroke="#a97a4e" strokeWidth={1.5} />
-          <path d={profundaFemD} fill={corStatusProfundo(p["Veia Femoral Profunda"])} pointerEvents="none" />
+          <CorpoReal nome="PERNA_ANTERIOR" contorno={MEDIAL_SILHOUETTE} />
+          <Vaso d={profundaFemD} fill={corStatusProfundo(p["Veia Femoral Profunda"])} pointerEvents="none" />
           {interativo && hitPath(profundaFemD, () => selecionar("profunda", "Veia Femoral Profunda"), "profunda:Veia Femoral Profunda", chaveAtiva, 8)}
-          <path d={comumD} fill={corStatusProfundo(p["Veia Femoral Comum"])} pointerEvents="none" />
+          <Vaso d={comumD} fill={corStatusProfundo(p["Veia Femoral Comum"])} pointerEvents="none" />
           {interativo && hitPath(comumD, () => selecionar("profunda", "Veia Femoral Comum"), "profunda:Veia Femoral Comum", chaveAtiva, 8)}
-          <path d={superficialD} fill={corStatusProfundo(p["Veia Femoral Superficial"])} pointerEvents="none" />
+          <Vaso d={superficialD} fill={corStatusProfundo(p["Veia Femoral Superficial"])} pointerEvents="none" />
           {interativo && hitPath(superficialD, () => selecionar("profunda", "Veia Femoral Superficial"), "profunda:Veia Femoral Superficial", chaveAtiva, 8)}
           {magnaResult.segments.map((seg, i) => (
-            <path key={i} d={seg.d} fill={seg.tracejado ? "none" : seg.color} stroke={seg.tracejado ? seg.color : "none"} strokeDasharray={seg.tracejado ? "5 5" : undefined} strokeWidth={seg.tracejado ? 2 : undefined} pointerEvents="none" />
+            seg.tracejado
+              ? <path key={i} d={seg.d} fill="none" stroke={seg.color} strokeDasharray="5 5" strokeWidth={2} pointerEvents="none" />
+              : <Vaso key={i} d={seg.d} fill={seg.color} pointerEvents="none" />
           ))}
           {interativo && hitPath(magnaHitD, () => selecionar("superficial", "Safena Magna"), "superficial:Safena Magna", chaveAtiva)}
           <circle cx={VSM_ANT[0][0]} cy={VSM_ANT[0][1]} r={8} fill={jsfCor} stroke="#fff" strokeWidth={1.5} style={clicavel} onClick={() => selecionar("superficial", "JSF")} />
+          <BrilhoPonto x={VSM_ANT[0][0]} y={VSM_ANT[0][1]} r={8} />
           {perfMarkers.map((mk, i) => (
             <polygon key={i} points={trianguloPontos(mk.x, mk.y, PERFURANTE_TRIANGULO_RAIO)} fill={CORES["pérvia e incompetente"]} stroke="#fff" strokeWidth={1.3} strokeLinejoin="round" />
           ))}
@@ -426,29 +441,32 @@ export function DesenhoMMIIVenoso({
           {camadaDesenho(VISTA_DA_COLUNA.medial)}
         </g>
         {/* as veias da anterior estão espelhadas dentro do contorno (safena magna medial): femoral à direita, VSM à esquerda no desenho nativo */}
-        <text x={mx(212.7)} y={40} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>JSF</text>
-        <text x={mx(189)} y={95} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "end" : "start"}>Femoral</text>
-        <text x={mx(111)} y={200} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>VSM</text>
-        <text x={150} y={VIEW_H - VIEW_TY - 8} fontFamily="monospace" fontSize="13" textAnchor="middle" fill="#5c6b78">anterior</text>
+        {chamada("JSF", 96, 40, VSM_ANT[0][0], VSM_ANT[0][1], 8)}
+        {chamada("Femoral", 184, 92, interpAt(FEMORAL_ANT, FEMORAL_TRUNK_HALF, 92)[0], 92)}
+        {chamada("VSM", 96, 200, interpAt(VSM_ANT, VSM_HALF, 200)[0], 200)}
+        <text x={150} y={VIEW_H - VIEW_TY - 8} fontFamily={FONTE_2D} fontSize="13" textAnchor="middle" fill="#5c6b78">anterior</text>
       </g>
 
       {/* POSTERIOR: JSP + Veia Poplítea + Safena Parva + panturrilha */}
       <g transform={`translate(${colPosterior.tx},${VIEW_TY})`}>
         <g transform={mirrorTransform}>
-          <path d={POSTERIOR_SILHOUETTE} fill="#f3d9bb" stroke="#a97a4e" strokeWidth={1.5} />
-          <path d={POPLITEA_RIBBON} fill={corStatusProfundo(p["Veia Poplítea"])} style={clicavel} onClick={() => selecionar("profunda", "Veia Poplítea")} opacity={chaveAtiva === "profunda:Veia Poplítea" ? 0.7 : 1} stroke={chaveAtiva === "profunda:Veia Poplítea" ? "#0eb8d0" : "none"} strokeWidth={2} />
+          <CorpoReal nome="PERNA_POSTERIOR" contorno={POSTERIOR_SILHOUETTE} />
+          <Vaso d={POPLITEA_RIBBON} fill={corStatusProfundo(p["Veia Poplítea"])} style={clicavel} onClick={() => selecionar("profunda", "Veia Poplítea")} opacity={chaveAtiva === "profunda:Veia Poplítea" ? 0.7 : 1} stroke={chaveAtiva === "profunda:Veia Poplítea" ? "#0eb8d0" : "none"} strokeWidth={2} />
           {parvaResult.segments.map((seg, i) => (
-            <path key={i} d={seg.d} fill={seg.tracejado ? "none" : seg.color} stroke={seg.tracejado ? seg.color : "none"} strokeDasharray={seg.tracejado ? "5 5" : undefined} strokeWidth={seg.tracejado ? 2 : undefined} pointerEvents="none" />
+            seg.tracejado
+              ? <path key={i} d={seg.d} fill="none" stroke={seg.color} strokeDasharray="5 5" strokeWidth={2} pointerEvents="none" />
+              : <Vaso key={i} d={seg.d} fill={seg.color} pointerEvents="none" />
           ))}
           {interativo && hitPath(parvaHitD, () => selecionar("superficial", "Safena Parva"), "superficial:Safena Parva", chaveAtiva, 10, parvaHaloD)}
           <circle cx={150} cy={314} r={8} fill={jspCor} stroke="#fff" strokeWidth={1.5} style={clicavel} onClick={() => selecionar("superficial", "JSP")} />
+          <BrilhoPonto x={150} y={314} r={8} />
           {CALF_DOTS.map((dot) => {
             const chave = `profunda:${dot.key}`;
             const ativo = chaveAtiva === chave;
             return (
               <g key={dot.key} style={clicavel} onClick={() => selecionar("profunda", dot.key)}>
                 <circle cx={dot.x} cy={dot.y} r={7} fill={corStatusProfundo(p[dot.key])} stroke={ativo ? "#0eb8d0" : "#fff"} strokeWidth={ativo ? 2.5 : 1.5} />
-                <text x={dot.x} y={dot.y + 3} fontFamily="monospace" fontSize="7.5" fill="#fff" textAnchor="middle" pointerEvents="none" transform={mirrored ? `translate(${2 * dot.x},0) scale(-1,1)` : undefined}>{dot.label}</text>
+                <text x={dot.x} y={dot.y + 3} fontFamily={FONTE_2D} fontSize="7.5" fill="#fff" textAnchor="middle" pointerEvents="none" transform={mirrored ? `translate(${2 * dot.x},0) scale(-1,1)` : undefined}>{dot.label}</text>
               </g>
             );
           })}
@@ -461,10 +479,10 @@ export function DesenhoMMIIVenoso({
           {desenharTracos(VISTA_DA_COLUNA.posterior)}
           {camadaDesenho(VISTA_DA_COLUNA.posterior)}
         </g>
-        <text x={mx(230)} y={310} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>JSP</text>
-        <text x={mx(135)} y={345} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>V. Poplítea</text>
-        <text x={mx(115)} y={430} fontFamily="monospace" fontSize="9.5" fill="#1a2530" textAnchor={mirrored ? "start" : "end"}>VSP</text>
-        <text x={150} y={VIEW_H - VIEW_TY - 8} fontFamily="monospace" fontSize="13" textAnchor="middle" fill="#5c6b78">posterior</text>
+        {chamada("JSP", 200, 314, 150, 314, 8)}
+        {chamada("V. Poplítea", 104, 345, 148, 345)}
+        {chamada("VSP", 96, 430, interpAt(VSP_SPINE, VSP_HALF, 430)[0], 430)}
+        <text x={150} y={VIEW_H - VIEW_TY - 8} fontFamily={FONTE_2D} fontSize="13" textAnchor="middle" fill="#5c6b78">posterior</text>
       </g>
     </svg>
   );
