@@ -209,10 +209,10 @@ function DemoAoVivo() {
 const EXAMES = [
   { img: "mmii-arterial.webp", tag: "arterial", nome: "Arterial de membros inferiores", cobre: "Ateromatose, estenoses, oclusões, stents e enxertos (fêmoro-poplíteo, fêmoro-distal…).", ex: "oclusão da femoral superficial" },
   { img: "carotidas.webp", tag: "arterial", nome: "Carótidas e vertebrais", cobre: "Placas, estenose em %, oclusão por terço, stent, dissecção e aneurisma.", ex: "estenose de 50% a 70% da carótida interna" },
-  { img: "aorta.webp", tag: "arterial", nome: "Aorta e ilíacas", cobre: "Aneurisma, endoprótese (EVAR), endoleak, enxertos e oclusões.", ex: "oclusão da ilíaca interna direita" },
+  { img: "aorta.webp", tag: "arterial", nome: "Aorta e ilíacas", cobre: "Aneurisma, endoprótese (EVAR), endoleak, enxertos e oclusões.", ex: "aneurisma infrarrenal de 55 mm" },
   { img: "mmss-venoso.webp", tag: "venoso", nome: "Venoso de membros superiores", cobre: "Subclávia, axilar, braquiais, cefálica, basílica e intermédia do cotovelo; trombose e recanalização.", ex: "trombose da veia cefálica" },
   { img: "mmss-arterial.webp", tag: "arterial", nome: "Arterial de membros superiores", cobre: "Subclávia a radial e ulnar, manobra costoclavicular e arco palmar.", ex: "oclusão da artéria radial" },
-  { img: "fav.webp", tag: "acesso", nome: "Fístula arteriovenosa", cobre: "Confecção (mapeamento pré-FAV) e avaliação de FAV braquiocefálica, braquiobasílica e outras.", ex: "mapeamento para confecção" },
+  { img: "fav.webp", tag: "acesso", nome: "Fístula arteriovenosa", cobre: "Confecção (mapeamento pré-FAV) e avaliação de FAV braquiocefálica, braquiobasílica e outras.", ex: "FAV braquiocefálica com estenose na anastomose" },
 ];
 
 // Laboratório 3D: o próprio 3D do programa rodando na vitrine, com exames de
@@ -281,7 +281,7 @@ function Lab3D() {
 // Novidades para quem lauda (capturas da tela real do 3D)
 const NOVIDADES = [
   { img: "novo-doppler.webp", tit: "Doppler espectral dentro do 3D", txt: "Arraste o gate amarelo pelo vaso: a curva muda na estenose (VPS e razão), depois da oclusão (tardus-parvus) e no aneurisma." },
-  { img: "novo-dentro.webp", tit: "Por dentro do vaso", txt: "Aproxime e atravesse a placa, o stent ou a válvula. O sangue anda com a velocidade do achado: normo, hipo ou hipercinético." },
+  { img: "novo-dentro.webp", tit: "Por dentro do vaso", txt: "Parede com textura de tecido e hemácias em movimento. Atravesse a placa, o stent ou a válvula. O sangue anda com a velocidade do achado: normo, hipo ou hipercinético." },
   { img: "novo-jsf.webp", tit: "Junção safeno-femoral de verdade", txt: "A safena desemboca na femoral comum, com a válvula terminal. Com refluxo, o sangue da femoral volta para a safena." },
   { img: "novo-evar.webp", tit: "Endoprótese e endoleak", txt: "EVAR, aorto-uni-ilíaca ou ilíaca, com saco aneurismático, vazamento e a estenose no ramo certo. Enxertos em azul." },
   { img: "novo-fav.webp", tit: "Fístula: estenose na anastomose", txt: "Mapeamento pré-FAV com o calibre de cada veia e avaliação da fístula, começando por dentro na anastomose." },
@@ -324,6 +324,7 @@ export default function LandingNew() {
           <nav className="lp-links" aria-label="Seções">
             <a href="#exames" onClick={ir("exames")}>Exames</a>
             <a href="#mapa-3d" onClick={ir("mapa-3d")}>3D <span className="lp-novo">Novo</span></a>
+            <a href="#voz" className="esc" onClick={ir("voz")}>Voz</a>
             <a href="#qr" className="esc" onClick={ir("qr")}>QR no laudo</a>
             <a href="#como" className="esc" onClick={ir("como")}>Como funciona</a>
             <a href="#planos" onClick={ir("planos")}>Planos</a>
@@ -342,7 +343,7 @@ export default function LandingNew() {
               <img className="lp-logo-hero" src={LOGO} alt="VENO.AI" />
               <p className="lp-sobre lp-slogan">Inteligência para o laudo vascular</p>
               <a href="#mapa-3d" className="lp-aviso3d" onClick={ir("mapa-3d")}>
-                <span className="lp-novo">Novo</span> 3D nos 7 exames + QR Code no laudo <span aria-hidden="true">→</span>
+                <span className="lp-novo">Novo</span> 3D mais real + laudo ditado por voz <span aria-hidden="true">→</span>
               </a>
               <h1>O laudo de Doppler que o seu paciente <em>vê em 3D</em>.</h1>
               <p className="lp-hero-sub">Clique nos vasos e o laudo se escreve sozinho, com a conclusão pronta. Os mesmos achados viram um modelo 3D que você gira, aproxima e atravessa por dentro. No PDF, um QR Code leva o paciente direto para ele.</p>
@@ -374,7 +375,7 @@ export default function LandingNew() {
             <div className="lp-cab">
               <p className="lp-sobre">Os exames</p>
               <h2>Um desenho para laudar. Um 3D para mostrar.</h2>
-              <p>Os desenhos abaixo são do próprio VENO.AI, com achados de exemplo. Cada cor e marcação vira texto no laudo, e um toque em <b>3D</b> leva os mesmos achados para o modelo em três dimensões.</p>
+              <p>Corpo humano com aparência real e vasos com volume, na tela e no PDF. Os desenhos abaixo são do próprio VENO.AI, com achados de exemplo. Cada cor e marcação vira texto no laudo, e um toque em <b>3D</b> leva os mesmos achados para o modelo em três dimensões.</p>
             </div>
             <div className="lp-exames">
               <article className="lp-exame destaque">
@@ -414,10 +415,32 @@ export default function LandingNew() {
             <div className="lp-chips" aria-label="O que o 3D mostra">
               <span>Doppler espectral com gate arrastável</span>
               <span>VPS e razão na estenose</span>
-              <span>Por dentro do vaso</span>
+              <span>Corpo com aparência real</span>
+              <span>Vaso em corte e por dentro</span>
               <span>Placas, stents, aneurismas e endopróteses</span>
               <span>Vistas A · P · LD · LE</span>
               <span>Atualiza na hora em que você muda o achado</span>
+            </div>
+          </div>
+        </section>
+
+        <section className="lp-faixa" id="voz">
+          <div className="lp-wrap lp-pdf lp-voz">
+            <figure className="lp-voz-tela">
+              <img src={`${PUB}/vitrine/ditado-voz.webp`} alt="Painel Ditar achados: a frase falada e os achados que o VENO.AI entendeu, esperando confirmação" loading="lazy" />
+            </figure>
+            <div>
+              <div className="lp-cab" style={{ marginBottom: 26 }}>
+                <p className="lp-sobre"><span className="lp-novo">Novidade</span> Ditado por voz</p>
+                <h2>Fale o achado. <em>O desenho e o laudo se preenchem.</em></h2>
+                <p>Disponível no venoso de membros inferiores, em navegadores com reconhecimento de voz.</p>
+              </div>
+              <ul className="lp-lista">
+                <li><span className="ic">1</span><div><b>Do jeito que você fala no exame</b><span>“Insuficiência da safena magna da JSF até 10 cm abaixo do joelho, JSF com 7,5 mm.”</span></div></li>
+                <li><span className="ic">2</span><div><b>Você confere antes de aplicar</b><span>O programa mostra o que entendeu. Nada entra no laudo sem a sua confirmação.</span></div></li>
+                <li><span className="ic">3</span><div><b>Errou? É só falar</b><span>Diga “desfazer” para voltar o último ditado ou “apagar tudo” para recomeçar o membro.</span></div></li>
+                <li><span className="ic">4</span><div><b>Varizes você desenha</b><span>A voz deixa a caneta certa pronta, e você marca o lugar exato de cada paciente.</span></div></li>
+              </ul>
             </div>
           </div>
         </section>
@@ -488,7 +511,8 @@ export default function LandingNew() {
 
         <section className="lp-faixa" id="pdf">
           <div className="lp-wrap lp-pdf">
-            <figure className="lp-pdf-folha" style={{ margin: 0 }}>
+            <figure className="lp-pdf-folhas">
+              <img className="mapa" src={`${PUB}/vitrine/pdf-mapa.webp`} alt="Página do PDF com o mapeamento venoso desenhado" loading="lazy" />
               <img src={`${PUB}/vitrine/pdf-exemplo.webp`} alt="Exemplo de laudo em PDF gerado pelo VENO.AI, com logo da clínica e assinatura" loading="lazy" />
             </figure>
             <div>
