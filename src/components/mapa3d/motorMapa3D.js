@@ -17,12 +17,16 @@ const num = (x) => x.toFixed(1).replace(".", ",");
 // interpolação linear por trechos: tabela [[x, y], ...] com x crescente
 const porTrechos = (x, t) => { if (x <= t[0][0]) return t[0][1]; for (let i = 0; i < t.length - 1; i++) if (x <= t[i + 1][0]) return lerp(t[i][1], t[i + 1][1], (x - t[i][0]) / (t[i + 1][0] - t[i][0])); return t[t.length - 1][1]; };
 const NS = "http://www.w3.org/2000/svg";
+// base64 -> vetor tipado (dados da perna real)
+const bytes = (b) => { const t = atob(b), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u.buffer; };
+const deInt16 = (b) => Float32Array.from(new Int16Array(bytes(b)), (v) => v / 5e3);
 const RUIM = "pérvia e incompetente";
 
 // opcoes (todas opcionais; sem elas o 3D só mostra):
 //   aoSelecionar({ tipo, key })  toque numa veia (abre o mesmo painel do 2D)
 //   aoDesenhar({ tipo, vista, pts })  traço desenhado na pele, já no sistema do mapa 2D
 //   aoApagar(indice)  borracha num traço (índice em exame.tracos)
+//   corpo  dados da malha humana do modo (corpoReal.js) — obrigatório
 // A função devolvida desliga o 3D; .atualizar(exame) refaz as veias sem mexer
 // na câmera e .caneta(tipo | "borracha" | null) liga o desenho.
 export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
@@ -43,6 +47,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   // =====================================================================
   //  3D: A PERNA GERADA A PARTIR DO MAPA
   // =====================================================================
+  const { PERNA, TAB, PE_V, PE_T, PE_O, DORSO, ABDOME, PESCOCO, BRACO_REAL, BRACO_TAB, BRACO_PELE } = opcoes.corpo || {};
   const T = THREE, palco = raiz, v3d = $('v3d'), veu = $('veu');
   // canvas novo a cada abertura: um contexto WebGL perdido não volta
   const canvas = $('gl').cloneNode(false); $('gl').replaceWith(canvas);
@@ -70,147 +75,142 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   }
 
   // ---------- a perna (esquerda; 1 unidade = 10 cm; medial = -x, anterior = +z) ----------
-  const cenaP = new T.Scene(); cenaP.background = new T.Color(0x0d141f);
+  const cenaP = new T.Scene(); { // fundo de estúdio: claridade suave atrás do corpo
+    const c = document.createElement('canvas'); c.width = 64; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#0a1019'; g.fillRect(0, 0, 64, 256);
+    g.save(); g.scale(1, 4); const gr = g.createRadialGradient(32, 26, 0, 32, 28, 46); gr.addColorStop(0, '#26384b'); gr.addColorStop(.5, '#152231'); gr.addColorStop(1, '#0a1019'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); g.restore();
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; cenaP.background = t;
+  }
   const camP3 = new T.PerspectiveCamera(45, 1, 0.05, 80); cenaP.add(camP3);
   cenaP.add(new T.HemisphereLight(0xffffff, 0x1a2636, 0.95));
   const luzP = new T.DirectionalLight(0xffffff, 0.55); luzP.position.set(-0.4, 0.5, 1); camP3.add(luzP);
-  // braço esquerdo (posição anatômica, palma para a frente): [altura, meia-largura (x), meia-profundidade (z), centro x (- = medial), centro z]
-  // em cima, o ombro e a parte alta do tórax até a linha média (x = -2,6); embaixo, a mão
-  const SEC_BRACO = [[3.82, .26, .25, .06, 0], [3.7, .52, .5, .05, 0], [3.45, .62, .58, .06, 0], [3.0, .6, .57, .2, 0], [2.6, .55, .54, .26, 0], [2.0, .5, .53, .3, .01], [1.2, .46, .5, .3, .02], [.5, .42, .44, .3, 0], [.15, .41, .4, .3, -.02], [-.3, .45, .41, .3, 0], [-1.0, .42, .36, .3, 0], [-1.8, .34, .27, .3, 0], [-2.45, .29, .19, .3, 0], [-2.8, .38, .17, .3, .01], [-3.3, .41, .16, .3, .01], [-3.52, .4, .145, .3, .01], [-3.6, .33, .12, .3, 0], [-3.65, .12, .06, .3, 0]];
-  // tronco (ombro e tórax até a linha média, x = -2,6), separado do braço: o braço pende ao lado dele
-  const SEC_TRONCO = [[4.05, .7, .45, -2.0, 0], [3.95, 1.0, .58, -1.75, .02], [3.78, 1.25, .68, -1.4, .05], [3.5, 1.35, .74, -1.25, .08], [3.0, 1.28, .76, -1.3, .08], [2.4, 1.18, .74, -1.4, .06], [1.7, 1.1, .7, -1.45, .04], [1.25, .98, .62, -1.5, .03], [.95, .7, .44, -1.6, .02], [.8, .3, .2, -1.7, 0]];
-  // cabeça e pescoço (y = 0 perto da bifurcação carotídea, C4): [altura, meia-largura, meia-profundidade, centro x, centro z]
-  const SEC_CAROT = [[3.02, .04, .04, 0, .15], [2.95, .38, .5, 0, .15], [2.8, .6, .78, 0, .17], [2.5, .74, .93, 0, .2], [2.15, .76, .96, 0, .2], [1.8, .73, .95, 0, .2], [1.45, .68, .9, 0, .2], [1.15, .6, .82, 0, .2], [.92, .52, .78, 0, .14], [.74, .5, .6, 0, 0], [.55, .5, .55, 0, -.08], [.2, .5, .55, 0, -.1], [-.2, .54, .56, 0, -.1], [-.55, .62, .6, 0, -.1], [-.8, .95, .65, 0, -.1], [-1.0, 1.55, .7, 0, -.08], [-1.18, 1.9, .75, 0, -.06], [-1.5, 2.0, .8, 0, -.04], [-2.0, 1.85, .85, 0, 0], [-2.45, 1.75, .85, 0, 0]];
-  // abdome (y = 0 no umbigo, L3-L4): do tórax baixo à raiz das coxas
-  const SEC_AORTA = [[2.35, 1.4, .95, 0, 0], [2.0, 1.5, 1.0, 0, 0], [1.5, 1.5, 1.02, 0, .02], [1.0, 1.45, 1.02, 0, .04], [.5, 1.38, 1.04, 0, .06], [0, 1.42, 1.08, 0, .08], [-.4, 1.55, 1.08, 0, .06], [-.8, 1.68, 1.05, 0, .02], [-1.2, 1.72, 1.0, 0, 0], [-1.5, 1.7, .95, 0, 0], [-1.75, 1.62, .9, 0, 0]];
-  const SEC = AORTA ? SEC_AORTA : CAROT ? SEC_CAROT : BRACO ? SEC_BRACO : [[4.3, .92, .98, 0, 0], [3.6, .9, .96, 0, 0], [2.6, .8, .88, -.02, .02], [1.6, .68, .74, -.04, .03], [.8, .58, .62, -.05, .03], [.2, .54, .58, -.05, .05], [-.4, .5, .55, -.04, 0], [-1.2, .56, .66, -.03, -.1], [-2.0, .46, .52, -.02, -.08], [-2.8, .34, .38, 0, -.04], [-3.4, .28, .33, 0, -.02], [-3.85, .28, .34, 0, 0]];
   const cr = (p0, p1, p2, p3, t) => 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
-  function secao(y, TAB = SEC) {
-    let i = 0; while (i < TAB.length - 2 && y < TAB[i + 1][0]) i++;
-    const a = TAB[Math.max(0, i - 1)], b = TAB[i], c = TAB[i + 1], d = TAB[Math.min(TAB.length - 1, i + 2)], t = clamp((y - b[0]) / (c[0] - b[0]), 0, 1), o = [];
-    for (let k = 1; k < 5; k++) o.push(cr(a[k], b[k], c[k], d[k], t));
-    o[2] *= SX;
-    return o;
-  }
-  // ponto na perna: altura y, ângulo (0° lateral, 90° anterior, 180° medial, 270° posterior), fração do raio até a pele
-  // relevo anatômico sobre a seção: [ângulo (0° lateral, 90° anterior, 180° medial, 270° posterior), altura, dy, dθ, amplitude]
-  const RELEVO = [
-    [90, 2.3, 1.3, 38, .055], [25, 1.9, 1.35, 32, .085], [148, .8, .42, 28, .14], [192, 3.05, .95, 36, .05], [268, 2.4, 1.25, 48, .05], // coxa: reto femoral, vasto lateral, vasto medial, adutores, posteriores
-    [90, .3, .19, 22, .1], [62, .08, .14, 14, -.035], [118, .08, .14, 14, -.035], [172, .28, .22, 26, .04], [8, .28, .22, 24, .03], [270, .18, .26, 36, -.045], // joelho: patela, tendão patelar, côndilos, fossa poplítea
-    [236, -1.0, .55, 32, .17], [305, -.82, .45, 28, .12], [270, -1.95, .5, 50, .035], [96, -1.6, 1.15, 9, .035], [138, -1.7, 1.0, 22, -.03], [60, -1.2, .9, 22, .045], // perna: gastrocnêmios, sóleo, crista e face medial da tíbia, tibial anterior
-    [270, -3.2, .55, 14, .06], [234, -3.42, .36, 14, -.06], [306, -3.42, .36, 14, -.06], [176, -3.6, .13, 20, .12], [4, -3.76, .13, 20, .12], // tornozelo: Aquiles e sulcos, maléolos medial (mais alto) e lateral
-  ];
-  const RELEVO_BRACO = [
-    [90, 1.6, .7, 40, .07], [270, 1.8, .8, 50, .05], [20, 3.3, .4, 70, .06], [40, -.6, .5, 35, .06], [150, -.7, .6, 40, .05], [270, .12, .15, 25, .05], // bíceps, tríceps, deltoide, braquiorradial, flexores, olécrano
-  ];
-  // pescoço: nariz, queixo, laringe, orelhas e os esternocleidomastóideos (da mastoide ao esterno, nos dois lados)
-  const ECM = [[1.0, 330], [.6, 10], [.2, 40], [-.3, 65], [-.65, 82]];
-  const RELEVO_CAROT = [[90, 1.5, .2, 9, .26], [90, 1.32, .06, 14, .05], [90, .98, .12, 24, .06], [90, .28, .13, 12, .08], [0, 1.65, .16, 8, .12], [180, 1.65, .16, 8, .12], [70, 1.78, .07, 9, -.04], [110, 1.78, .07, 9, -.04],
-    ...ECM.map(([y, a]) => [a, y, .22, 13, .055]), ...ECM.map(([y, a]) => [180 - a, y, .22, 13, .055])];
-  if (BRACO) RELEVO.splice(0, RELEVO.length, ...RELEVO_BRACO);
-  if (CAROT) RELEVO.splice(0, RELEVO.length, ...RELEVO_CAROT);
-  // abdome: umbigo, retos abdominais e cristas ilíacas
-  if (AORTA) RELEVO.splice(0, RELEVO.length, [90, 0, .05, 5, -.05], [76, .8, .9, 12, .025], [104, .8, .9, 12, .025], [25, -.5, .12, 20, .03], [155, -.5, .12, 20, .03]);
+  // centro do corpo naquela altura (membros: tabela real; pescoço e abdome: linha média)
+  function secao(y) { if (TRONCO) return [1, 1, 0, 0]; const c = centroReal(y); return [1, 1, c[0], c[1]]; }
   const difG = (a, b) => { let d = (a - b) % 360; if (d > 180) d -= 360; if (d < -180) d += 360; return d; };
-  function relevo(y, graus) { let f = 1; for (const [a0, y0, sy, sa, A] of RELEVO) { const dy = (y - y0) / sy, da = difG(graus, a0) / sa; f += A * Math.exp(-dy * dy - da * da); } return f; }
-  function ponto(y, graus, frac) { const s = secao(y), a = graus * Math.PI / 180, k = frac * relevo(y, graus); return new T.Vector3(s[2] + SX * k * s[0] * Math.cos(a), y, s[3] + k * s[1] * Math.sin(a)); }
+  const RELEVO_REAL = [
+    [92, 1.9, 1.2, 16, .018], [148, .92, .46, 26, .04], [35, 1.15, .6, 28, .025], [62, 1.5, .9, 14, -.008], [200, 2.3, 1.1, 30, .015], // reto femoral, vasto medial (gota), vasto lateral, sulco, adutores
+    [90, .25, .2, 19, .035], [60, .18, .2, 14, -.02], [121, .18, .2, 14, -.022], [90, -.02, .12, 13, -.008], [90, -.2, .11, 12, .018], // patela, sulcos ao lado, tendão patelar, tuberosidade da tíbia
+    [270, .12, .28, 20, -.04], [240, .15, .3, 9, .03], [300, .15, .3, 9, .03], // fossa poplítea e tendões
+    [235, -1.0, .5, 27, .075], [304, -.85, .42, 25, .05], [270, -1.05, .5, 7, -.022], [270, -1.75, .22, 34, -.022], [250, -2.0, .5, 30, .01], // gastrocnêmios, sulco entre eles, borda do músculo, sóleo
+    [104, -1.6, 1.0, 7, .022], [128, -1.7, .9, 15, -.02], [70, -1.2, .8, 17, .03], // crista e face medial da tíbia, tibial anterior
+    [270, -3.0, .45, 13, .05], [236, -3.15, .35, 14, -.045], [304, -3.15, .35, 14, -.045], // Aquiles e sulcos
+  ];
+  const relevoReal = (y, graus) => { let f = 1; for (const [a0, y0, sy, sa, A] of RELEVO_REAL) { const dy = (y - y0) / sy; if (dy > 3 || dy < -3) continue; const da = difG(graus, a0) / sa; f += A * Math.exp(-dy * dy - da * da); } return 1 + (f - 1) * ss(-3.22, -2.85, y); }; // some antes da emenda com o pé
+  // membro real: centro e raio até a pele em cada altura e ângulo (0° lateral, 90° anterior, 180° medial, 270° posterior);
+  // veias, desenho e pele usam a mesma tabela (pernaReal.js, bracoReal.js)
+  const REAL = !BRACO && !TRONCO, MEDIDA = BRACO ? BRACO_REAL : PERNA, tabReal = TRONCO ? null : deInt16(BRACO ? BRACO_TAB : TAB);
+  function raioReal(y, graus) {
+    const { Y0, DY, NY, NA } = MEDIDA, v = clamp((y - Y0) / DY, 0, NY - 1.001), i = Math.floor(v), t = v - i, u = (((graus % 360) + 360) % 360) / 360 * NA, j = Math.floor(u) % NA, k = u - Math.floor(u), q = (a, b) => tabReal[2 * NY + clamp(a, 0, NY - 1) * NA + b % NA];
+    const lin = (a) => lerp(q(a, j), q(a, j + 1), k); return cr(lin(i - 1), lin(i), lin(i + 1), lin(i + 2), t);
+  }
+  function centroReal(y) { const { Y0, DY, NY } = MEDIDA, v = clamp((y - Y0) / DY, 0, NY - 1.001), i = Math.floor(v), t = v - i; return [SX * lerp(tabReal[2 * i], tabReal[2 * i + 2], t), lerp(tabReal[2 * i + 1], tabReal[2 * i + 3], t)]; }
+  function ponto(y, graus, frac) {
+    const c = centroReal(y), a = graus * Math.PI / 180, k = frac * raioReal(y, graus) * (REAL ? relevoReal(y, graus) : 1); return new T.Vector3(c[0] + SX * k * Math.cos(a), y, c[1] + k * Math.sin(a));
+  }
   function casca(aneis) {
     const M = aneis[0].length, pos = [], idx = [];
     for (const a of aneis) for (const p of a) pos.push(p.x, p.y, p.z);
     for (let i = 0; i < aneis.length - 1; i++) for (let j = 0; j < M; j++) { const a = i * M + j, b = i * M + (j + 1) % M, c = (i + 1) * M + j, d = (i + 1) * M + (j + 1) % M; idx.push(a, b, c, b, d, c); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
   }
-  const MP = 96, aneisPerna = [], aneisPe = [];
+  const MP = 96, aneisPerna = [];
   const anel = (f) => { const a = []; for (let j = 0; j < MP; j++) a.push(f(j / MP * Math.PI * 2)); return a; };
-  const Y_ALTO = AORTA ? 2.35 : CAROT ? 3.02 : BRACO ? 3.82 : 4.3, Y_BAIXO = AORTA ? -1.75 : CAROT ? -2.45 : BRACO ? -3.65 : -3.85;
-  { const s0 = secao(Y_ALTO); aneisPerna.push(anel(() => new T.Vector3(s0[2], Y_ALTO, s0[3]))); }
-  for (let i = 0; i <= 170; i++) { const y = lerp(Y_ALTO, Y_BAIXO, i / 170); aneisPerna.push(anel((a) => ponto(y, a * 180 / Math.PI, 1))); }
-  { const s1 = secao(Y_BAIXO); aneisPerna.push(anel(() => new T.Vector3(s1[2], Y_BAIXO, s1[3]))); }
-  // pé: ao longo de z (calcanhar -> dedos): [z, meia-largura, altura, arco plantar (lado medial)]
-  const PE = [[-.66, .02, .12, 0], [-.6, .17, .36, 0], [-.45, .25, .55, 0], [-.25, .27, .66, .02], [0, .27, .62, .05], [.3, .29, .5, .07], [.65, .33, .4, .06], [1.0, .37, .32, .03], [1.35, .38, .25, .01], [1.62, .36, .2, 0], [1.8, .3, .15, 0], [1.9, .18, .1, 0], [1.94, .04, .05, 0]];
-  function peSecao(z) {
-    z = clamp(z, PE[0][0], PE[PE.length - 1][0]); let k = 0; while (k < PE.length - 2 && z > PE[k + 1][0]) k++;
-    const a0 = PE[Math.max(0, k - 1)], b0 = PE[k], c0 = PE[k + 1], d0 = PE[Math.min(PE.length - 1, k + 2)], t = clamp((z - b0[0]) / (c0[0] - b0[0]), 0, 1);
-    return { w: Math.max(.02, cr(a0[1], b0[1], c0[1], d0[1], t)), h: Math.max(.05, cr(a0[2], b0[2], c0[2], d0[2], t)), arco: cr(a0[3], b0[3], c0[3], d0[3], t) };
+  const Y_ALTO = 4.3;
+  // perna real: do alto da coxa até o anel onde o pé é costurado (+3 anéis só para as normais não quebrarem na emenda)
+  const N_REAL = 151;
+  if (REAL) for (let i = 0; i < N_REAL + 3; i++) { const y = Y_ALTO + (PERNA.Y_PE - Y_ALTO) * i / (N_REAL - 1); aneisPerna.push(anel((a) => ponto(y, a * 180 / Math.PI, 1))); }
+  // dorso do pé real (z do tornozelo aos dedos; c = -1 medial .. +1 lateral, na perna esquerda)
+  const dorsoReal = REAL ? deInt16(DORSO) : null;
+  function dorso(z) {
+    const { Z0, Z1, NZ, NC } = PERNA, L = NC + 2, v = clamp((z - Z0) / (Z1 - Z0), 0, 1) * (NZ - 1.001), i = Math.floor(v), t = v - i, q = (k) => lerp(dorsoReal[i * L + k], dorsoReal[(i + 1) * L + k], t);
+    return { xc: q(0), w: q(1), alt: (c) => { const u = (clamp(c, -1, 1) + 1) / 2 * (NC - 1.001), k = Math.floor(u); return lerp(q(2 + k), q(3 + k), u - k); } };
   }
-  for (let i = 0; i <= (BRACO || TRONCO ? -1 : 70); i++) {
-    const z = lerp(PE[0][0], PE[PE.length - 1][0], i / 70), { w: wx, h, arco } = peSecao(z);
-    // c > 0 é o lado medial do pé (vai para -x na perna esquerda, +x na direita)
-    aneisPe.push(anel((a) => { const sn = Math.sin(a), c = Math.cos(a); let y = -4.3 + h / 2 + (h / 2) * sn * (sn < 0 ? 0.8 : 1); if (sn < 0 && c > 0) y += arco * Math.pow(c, 1.5) * -sn * 3.2; return new T.Vector3(-SX * wx * c, y, z); }));
-  }
-  const W3 = (x, y, z) => new T.Vector3(SX * x, y, z); // ponto do braço esquerdo (x < 0 = medial), espelhado no direito
+  // ponto do ombro e do tórax (x < 0 = medial, linha média em -2,6 no desenho original), espelhado no direito; leva para a
+  // proporção do corpo real: linha média mais perto e base do pescoço mais alta
+  const W3 = (x, y, z) => new T.Vector3(SX * (BRACO && x < 0 ? x * BRACO_REAL.X_MEDIO / -2.6 : x), y + (BRACO ? 0.38 * ss(-.35, -2.2, x) * ss(2.6, 3.2, y) : 0), z + (BRACO ? 0.12 * ss(-.8, -2.2, x) : 0));
   const PELES = []; // malhas da pele (para desenhar direto nela)
-  // pele: quase opaca, com textura (poros e manchas suaves), relevo fino, tom avermelhado no joelho/tornozelo/pé,
-  // luz que atravessa a pele (sombras quentes e borda) e brilho suave. As veias são desenhadas depois, "sob a pele".
+  // pele: luz de estúdio em espaço linear, com a luz espalhando por baixo da pele (o vermelho vai mais longe), poros e
+  // linhas finas que somem de longe, manchas e rubor naturais (joelho, calcanhar, dedos), oleosidade em duas camadas e
+  // sombra entre os dedos (occ). Transparente, vira um vidro fosco com a borda acesa. As veias entram depois, "sob a pele".
+  // no braço, o tórax (medial ao ombro) também se desfaz embaixo
+  const BORDAS = 'uniform vec2 alto; uniform vec2 baixo; uniform vec3 lado; uniform float torax; varying float vT; float borda(vec3 p){ float b = (1.0 - smoothstep(alto.x, alto.y, p.y)) * (1.0 - smoothstep(-baixo.x, -baixo.y, -p.y)) * (1.0 - smoothstep(lado.x, lado.y, p.x * lado.z)); return b * mix(1.0, smoothstep(1.35, 2.75, p.y), vT) * mix(1.0, torax, smoothstep(0.35, 0.75, p.x * lado.z)) * mix(1.0 - smoothstep(1.7, 2.35, p.y), 1.0, torax); }';
   const mPele = new T.ShaderMaterial({
     transparent: true, depthWrite: false, side: T.FrontSide, extensions: { derivatives: true },
-    uniforms: { cor: { value: new T.Vector3(0.87, 0.68, 0.57) }, sombra: { value: new T.Vector3(0.62, 0.27, 0.21) }, rubor: { value: new T.Vector3(0.84, 0.5, 0.43) }, opac: { value: 0.9 }, semRubor: { value: TRONCO ? 1 : 0 } },
-    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vVP; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vP = position; vVP = mv.xyz; gl_Position = projectionMatrix * mv; }',
+    uniforms: { opac: { value: 0.9 }, perna: { value: REAL ? 1 : 0 }, alto: { value: new T.Vector2(...(REAL ? [3.75, 4.27] : CAROT ? [1.42, 1.86] : AORTA ? [1.75, 2.45] : [4.35, 4.95])) }, baixo: { value: new T.Vector2(...(CAROT ? [-1.5, -2.3] : AORTA ? [-1.85, -2.5] : [-50, -51])) }, lado: { value: new T.Vector3(...(BRACO ? [1.45, 2.7, -SX] : [50, 51, 1])) }, torax: { value: 1 } }, // torax: some quando se olha o braço por dentro (face medial)
+    vertexShader: 'attribute float occ; attribute float trx; varying float vT; varying vec3 vN; varying vec3 vP; varying vec3 vVP; varying float vO; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vP = position; vVP = mv.xyz; vO = occ; vT = trx; gl_Position = projectionMatrix * mv; }',
     fragmentShader: [
-      'uniform vec3 cor; uniform vec3 sombra; uniform vec3 rubor; uniform float opac; uniform float semRubor; varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vVP;',
+      'uniform float opac; uniform float perna; ' + BORDAS + ' varying vec3 vN; varying vec3 vP; varying vec3 vVP; varying float vO;',
       'float hs(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }',
       'float rd(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);',
       '  return mix(mix(mix(hs(i), hs(i + vec3(1,0,0)), f.x), mix(hs(i + vec3(0,1,0)), hs(i + vec3(1,1,0)), f.x), f.y),',
       '             mix(mix(hs(i + vec3(0,0,1)), hs(i + vec3(1,0,1)), f.x), mix(hs(i + vec3(0,1,1)), hs(i + vec3(1,1,1)), f.x), f.y), f.z); }',
+      'float g2(float x, float c, float s){ float d = (x - c) / s; return exp(-d * d); }',
+      'vec3 esp(float n){ vec3 w = vec3(0.42, 0.2, 0.13); return pow(clamp((vec3(n) + w) / (1.0 + w), 0.0, 1.0), vec3(1.25)); }', // luz que atravessa a pele, por canal
+      'float brilho(vec3 N, vec3 V, vec3 L, float r){ vec3 H = normalize(L + V); float a = r * r, nh = max(dot(N, H), 0.0), d = nh * nh * (a * a - 1.0) + 1.0; float D = a * a / (3.1416 * d * d); float F = 0.028 + 0.972 * pow(1.0 - max(dot(V, H), 0.0), 5.0); return D * F * 0.25 * max(dot(N, L), 0.0); }',
       'void main(){',
-      '  vec3 N = normalize(vN), V = normalize(vV);',
-      '  float alt = rd(vP * 34.0) * 0.6 + rd(vP * 90.0) * 0.4;',
-      '  vec3 sx = dFdx(vVP), sy = dFdy(vVP); vec2 dh = vec2(dFdx(alt), dFdy(alt)) * 0.0022;',
+      '  vec3 N = normalize(vN), V = normalize(-vVP); vec3 Ng = N;',
+      '  float px = length(fwidth(vP)), perto = 1.0 - smoothstep(0.003, 0.012, px);',
+      '  float alt = rd(vP * vec3(9.0, 6.0, 9.0)) * 1.1 + rd(vP * vec3(34.0, 26.0, 34.0)) * 0.12 + (rd(vP * vec3(120.0, 85.0, 120.0)) * 0.16 + rd(vP * 260.0) * 0.12) * perto;',
+      '  vec3 sx = dFdx(vVP), sy = dFdy(vVP); vec2 dh = vec2(dFdx(alt), dFdy(alt)) * 0.0034;',
       '  vec3 r1 = cross(sy, N), r2 = cross(N, sx); float det = dot(sx, r1);',
       '  if (abs(det) > 1e-9) N = normalize(abs(det) * N - sign(det) * (dh.x * r1 + dh.y * r2));',
-      '  vec3 L = normalize(vec3(-0.45, 0.6, 1.0)), L2 = normalize(vec3(0.7, 0.2, -0.6));',
-      '  float nl = dot(N, L), w = 0.5, d1 = max(0.0, (nl + w) / (1.0 + w)), d2 = max(0.0, (dot(N, L2) + w) / (1.0 + w));',
-      '  float rim = pow(1.0 - abs(dot(N, V)), 2.4);',
-      '  float mancha = rd(vP * 2.3) * 0.6 + rd(vP * 6.5) * 0.4;',
-      '  float verm = exp(-pow((vP.y - 0.25) / 0.45, 2.0)) * 0.55 + exp(-pow((vP.y + 3.65) / 0.4, 2.0)) * 0.6 + smoothstep(-3.9, -4.25, vP.y) * 0.5; verm *= 1.0 - semRubor;',
-      '  vec3 base = mix(cor, rubor, clamp(verm * 0.7 + (mancha - 0.5) * 0.35, 0.0, 1.0)) * (0.96 + 0.08 * mancha);',
-      '  vec3 c = mix(sombra, base, smoothstep(0.0, 0.9, d1)) * (0.46 + 0.6 * d1) + vec3(0.42, 0.58, 0.85) * 0.12 * d2;',
-      '  vec3 H = normalize(L + V); float fr = 0.04 + 0.96 * pow(1.0 - max(dot(V, H), 0.0), 5.0);',
-      '  c += pow(max(dot(N, H), 0.0), 42.0) * 0.22 * (0.5 + fr) + vec3(1.0, 0.8, 0.7) * rim * 0.16 + vec3(0.9, 0.35, 0.25) * rim * (1.0 - d1) * 0.25;',
-      '  c *= 0.975 + 0.05 * rd(vP * 140.0);',
-      '  gl_FragColor = vec4(c, mix(0.2 + 0.6 * rim, 1.0, opac));',
+      '  float m1 = rd(vP * 1.9 + 3.1), m2 = rd(vP * 5.3), m3 = rd(vP * 14.0), sarda = smoothstep(0.80, 0.93, rd(vP * 21.0)) * smoothstep(0.45, 0.75, m1);',
+      '  vec3 clara = vec3(0.600, 0.315, 0.215), rosa = vec3(0.520, 0.175, 0.130), oliva = vec3(0.470, 0.265, 0.165);',
+      '  float frente = smoothstep(-0.1, 0.45, vP.z);',
+      '  float verm = perna * (g2(vP.y, 0.2, 0.36) * 0.24 * frente + g2(vP.y, -3.62, 0.3) * 0.25 + smoothstep(-3.75, -4.28, vP.y) * 0.45 + smoothstep(1.15, 1.6, vP.z) * step(vP.y, -3.5) * 0.35 + smoothstep(-0.2, -0.42, vP.z) * step(vP.y, -3.7) * 0.4);',
+      '  vec3 base = mix(clara, rosa, clamp(verm + (m2 - 0.5) * 0.30 + (m3 - 0.5) * 0.14, 0.0, 0.9)); base = mix(base, oliva, clamp((m1 - 0.45) * 0.7, 0.0, 0.35)); base *= 1.0 - sarda * 0.16;',
+      '  vec3 L1 = normalize(vec3(-0.62, 0.62, 0.72)), L2 = normalize(vec3(0.85, 0.12, 0.35)), L3 = normalize(vec3(0.55, 0.45, -0.85)), L4 = normalize(vec3(-0.9, 0.1, -0.55));',
+      '  vec3 ao = pow(vec3(1.0 - clamp(vO, 0.0, 1.0) * 0.85), vec3(0.7, 1.05, 1.2));',
+      '  float ceu = 0.5 + 0.5 * dot(N, normalize(vec3(0.0, 1.0, 0.25)));',
+      '  vec3 luz = esp(dot(N, L1)) * vec3(1.34, 1.26, 1.17) + esp(dot(N, L2)) * vec3(0.17, 0.19, 0.23) + mix(vec3(0.08, 0.055, 0.05), vec3(0.17, 0.185, 0.21), ceu);',
+      '  luz += esp(dot(N, L3)) * vec3(0.26, 0.31, 0.38) + esp(dot(N, L4)) * vec3(0.18, 0.14, 0.11);',
+      '  vec3 c = base * luz * ao;',
+      '  float s = brilho(N, V, L1, 0.40) * 1.1 + brilho(N, V, L1, 0.62) * 1.3 + brilho(N, V, L3, 0.45) * 1.4 + brilho(N, V, L2, 0.5) * 0.35;',
+      '  float nv = max(dot(Ng, V), 0.0), fr = pow(1.0 - nv, 4.0);',
+      '  c += (vec3(1.0, 0.97, 0.93) * s * (0.75 + 0.5 * m3) + vec3(0.30, 0.36, 0.46) * fr * 0.28) * ao.r;',
+      '  c += vec3(0.42, 0.10, 0.05) * pow(1.0 - nv, 2.2) * 0.10 * ao.r;', // contorno quente
+      '  c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);', // curva de filme
+      '  c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));',
+      '  float vidro = 0.10 + 0.75 * pow(1.0 - nv, 1.8), a = mix(vidro, 1.0, opac);',
+      '  a *= borda(vP);', // as pontas se desfazem no fundo, em vez de um corte
+      '  gl_FragColor = vec4(c, a);',
       '}'].join('\n'),
   });
-  // braço: pescoço (cilindro na linha média) e polegar (lado lateral, palma para a frente)
-  
-  if (BRACO) {
-    const malhaPele = (g, centro) => { // casca com as normais para fora
-      const pp = g.attributes.position, nn = g.attributes.normal, i0 = Math.floor(pp.count / 2), c = centro(pp.getY(i0));
-      if ((pp.getX(i0) - c[0]) * nn.getX(i0) + (pp.getZ(i0) - c[1]) * nn.getZ(i0) < 0) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } g.index.needsUpdate = true; g.computeVertexNormals(); }
-      const m = new T.Mesh(g, mPele); m.renderOrder = 2; cenaP.add(m); PELES.push(m);
-    };
-    // tronco
-    const aneisTr = [], sT = (y) => secao(y, SEC_TRONCO);
-    { const q = sT(4.05); aneisTr.push(anel(() => new T.Vector3(q[2], 4.05, q[3]))); }
-    for (let i = 0; i <= 70; i++) { const y = lerp(4.05, .8, i / 70), q = sT(y); aneisTr.push(anel((a) => new T.Vector3(q[2] + SX * q[0] * Math.cos(a), y, q[3] + q[1] * Math.sin(a)))); }
-    { const q = sT(.8); aneisTr.push(anel(() => new T.Vector3(q[2], .8, q[3]))); }
-    malhaPele(casca(aneisTr), (y) => { const q = sT(y); return [q[2], q[3]]; });
-    // pescoço (na linha média)
-    const aneisPesc = [], cx = -2.55 * SX;
-    aneisPesc.push(anel(() => new T.Vector3(cx, 3.8, 0)));
-    for (let i = 0; i <= 34; i++) { const u = i / 34, y = lerp(3.8, 4.62, u), r = (0.48 + 0.03 * Math.sin(u * Math.PI)) * (u > 0.82 ? Math.sqrt(Math.max(0.05, 1 - Math.pow((u - 0.82) / 0.18, 2))) : 1); aneisPesc.push(anel((a) => new T.Vector3(cx + SX * r * Math.cos(a), y, 0.02 + r * 0.96 * Math.sin(a)))); }
-    aneisPesc.push(anel(() => new T.Vector3(cx, 4.62, 0)));
-    malhaPele(casca(aneisPesc), () => [cx, 0.02]);
-    // polegar (lateral) e dedos
-    const dedo = (pts, r) => { const c = new T.CatmullRomCurve3(pts), m = new T.Mesh(new T.TubeGeometry(c, 20, r, 12, false), mPele); m.renderOrder = 2; cenaP.add(m); PELES.push(m); const pn = new T.Mesh(new T.SphereGeometry(r, 12, 8), mPele); pn.position.copy(c.getPointAt(1)); pn.renderOrder = 2; cenaP.add(pn); PELES.push(pn); };
-    dedo([W3(.56, -2.62, .04), W3(.7, -2.95, .08), W3(.77, -3.28, .12), W3(.78, -3.55, .14)], .085);
-    [[.26, .55, .07], [.09, .63, .072], [-.08, .59, .068], [-.24, .47, .06]].forEach(([dx, comp, r]) => dedo([W3(.3 + dx, -3.46, 0), W3(.3 + dx, -3.46 - comp * 0.5, .015), W3(.3 + dx * 1.04, -3.46 - comp, .035)], r));
-  }
-  for (const g of BRACO || TRONCO ? [casca(aneisPerna)] : [casca(aneisPerna), casca(aneisPe)]) {
-    const p = g.attributes.position, n = g.attributes.normal, i0 = Math.floor(p.count / 2), sY = secao(clamp(p.getY(i0), -3.85, 4.3));
-    if ((p.getX(i0) - sY[2]) * n.getX(i0) + (p.getZ(i0) - sY[3]) * n.getZ(i0) < 0) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } g.index.needsUpdate = true; g.computeVertexNormals(); }
+  // só a superfície da frente aparece (sem ver o outro lado por dentro quando a pele fica translúcida); depois o fundo é
+  // limpo para as veias entrarem por baixo da pele
+  const mFundoPele = new T.ShaderMaterial({ colorWrite: false, depthWrite: true, uniforms: mPele.uniforms, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, vertexShader: 'attribute float trx; varying float vT; varying vec3 vP; void main(){ vP = position; vT = trx; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; }', fragmentShader: BORDAS + ' varying vec3 vP; void main(){ if (borda(vP) < 0.5) discard; gl_FragColor = vec4(1.0); }' });
+  function poePele(g) {
     const m = new T.Mesh(g, mPele); m.renderOrder = 2; cenaP.add(m); PELES.push(m);
+    const f = new T.Mesh(g, mFundoPele); f.renderOrder = 1.5; f.position.copy(m.position); cenaP.add(f); m.userData.fundo = f; return m;
   }
-  const plat = new T.Mesh(new T.CylinderGeometry(1.5, 1.5, 0.06, 56), new T.MeshBasicMaterial({ color: new T.Color(0x17232f).convertSRGBToLinear() }));
-  plat.position.set(0, -4.36, 0.55); if (!BRACO && !TRONCO) cenaP.add(plat);
-  // abdome: as coxas saem do tronco
-  if (AORTA) for (const sx of [-1, 1]) {
-    const an = [], cx = sx * .82, rr = (y) => lerp(.76, .6, (-1.6 - y) / 1.0); // em cima fica aberta, por dentro do tronco
-    for (let i = 0; i <= 30; i++) { const y = lerp(-1.6, -2.6, i / 30), r = rr(y); an.push(anel((a) => new T.Vector3(cx + r * Math.cos(a), y, r * 0.95 * Math.sin(a)))); }
-    an.push(anel(() => new T.Vector3(cx, -2.6, 0)));
-    const g = casca(an), pp = g.attributes.position, nn = g.attributes.normal, i0 = Math.floor(pp.count / 2);
-    if ((pp.getX(i0) - cx) * nn.getX(i0) + pp.getZ(i0) * nn.getZ(i0) < 0) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } g.index.needsUpdate = true; g.computeVertexNormals(); }
-    const m = new T.Mesh(g, mPele); m.renderOrder = 2; cenaP.add(m); PELES.push(m);
+  { const lim = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); lim.geometry.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)); lim.frustumCulled = false; lim.renderOrder = 2.5; lim.material.transparent = true; lim.onBeforeRender = (rd) => { rd.state.buffers.depth.setMask(true); rd.clearDepth(); }; cenaP.add(lim); }
+  if (REAL) {
+    const g = casca(aneisPerna), i0 = 40 * MP, c0 = centroReal(g.attributes.position.getY(i0));
+    if ((g.attributes.position.getX(i0) - c0[0]) * g.attributes.normal.getX(i0) + (g.attributes.position.getZ(i0) - c0[1]) * g.attributes.normal.getZ(i0) < 0) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } g.computeVertexNormals(); }
+    g.setDrawRange(0, (N_REAL - 1) * MP * 6); g.setIndex(Array.from(g.index.array.slice(0, (N_REAL - 1) * MP * 6))); poePele(g);
+    // pé: os últimos MP vértices são o anel da perna; as normais da emenda vêm da perna
+    const v = deInt16(PE_V), t = new Uint16Array(bytes(PE_T)), o = new Uint8Array(bytes(PE_O)), p = new T.BufferGeometry(), nv = v.length / 3;
+    if (SX < 0) { for (let i = 0; i < v.length; i += 3) v[i] = -v[i]; for (let i = 0; i < t.length; i += 3) { const k = t[i]; t[i] = t[i + 1]; t[i + 1] = k; } }
+    p.setAttribute('position', new T.BufferAttribute(v, 3)); p.setAttribute('occ', new T.BufferAttribute(Float32Array.from(o, (x) => x / 255), 1)); p.setIndex(new T.BufferAttribute(t, 1)); p.computeVertexNormals();
+    for (let j = 0; j < MP; j++) { const k = (N_REAL - 1) * MP + j, n = g.attributes.normal; p.attributes.normal.setXYZ(nv - MP + j, n.getX(k), n.getY(k), n.getZ(k)); }
+    poePele(p);
+  } else if (BRACO) {
+    const v = deInt16(BRACO_PELE.v), t = new Uint16Array(bytes(BRACO_PELE.t)), o = new Uint8Array(bytes(BRACO_PELE.o)), g = new T.BufferGeometry();
+    if (SX < 0) { for (let i = 0; i < v.length; i += 3) v[i] = -v[i]; for (let i = 0; i < t.length; i += 3) { const k = t[i]; t[i] = t[i + 1]; t[i + 1] = k; } }
+    g.setAttribute('position', new T.BufferAttribute(v, 3)); g.setAttribute('occ', new T.BufferAttribute(Float32Array.from(o, (x) => (x & 127) / 127), 1)); g.setAttribute('trx', new T.BufferAttribute(Float32Array.from(o, (x) => x >> 7), 1)); g.setIndex(new T.BufferAttribute(t, 1)); g.computeVertexNormals(); poePele(g);
+  } else { // pescoço e abdome: metade esquerda + espelho, com os pontos da linha média em comum
+    const q = CAROT ? PESCOCO : ABDOME, v = deInt16(q.v), t = new Uint16Array(bytes(q.t)), o = new Uint8Array(bytes(q.o)), n = v.length / 3, esp = new Array(n), pos = Array.from(v), oc = Array.from(o, (x) => x / 255), ix = Array.from(t);
+    for (let i = 0; i < n; i++) { if (Math.abs(v[3 * i]) < 1e-3) { esp[i] = i; continue; } esp[i] = pos.length / 3; pos.push(-v[3 * i], v[3 * i + 1], v[3 * i + 2]); oc.push(oc[i]); }
+    for (let i = 0; i < t.length; i += 3) ix.push(esp[t[i]], esp[t[i + 2]], esp[t[i + 1]]);
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('occ', new T.Float32BufferAttribute(oc, 1)); g.setIndex(ix); g.computeVertexNormals(); poePele(g);
+  }
+  // chão: luz suave em volta e sombra de contato embaixo do pé
+  if (REAL) {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), k = 512 / 5.2, X = (x) => 256 + x * k, Z = (z) => 256 + (z - .6) * k;
+    let gr = g.createRadialGradient(256, 256, 0, 256, 256, 250); gr.addColorStop(0, 'rgba(120,150,180,.30)'); gr.addColorStop(.45, 'rgba(90,120,150,.16)'); gr.addColorStop(1, 'rgba(60,90,120,0)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+    for (const [x, z, rx, rz, a] of [[.02, .62, .75, 1.35, .5], [.02, -.18, .34, .36, .75], [.02, .55, .3, .9, .55], [0, 1.12, .44, .38, .75], [.0, 1.48, .42, .22, .55]]) { g.save(); g.translate(X(SX * x), Z(z)); g.scale(rx * k, rz * k); gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, 'rgba(3,6,10,' + a + ')'); gr.addColorStop(.55, 'rgba(3,6,10,' + a * .6 + ')'); gr.addColorStop(1, 'rgba(3,6,10,0)'); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore(); }
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding;
+    const chao = new T.Mesh(new T.PlaneGeometry(5.2, 5.2), new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); chao.rotation.x = -Math.PI / 2; chao.position.set(0, -4.31, .6); chao.renderOrder = 0; cenaP.add(chao);
   }
 
   // ---------- do 2D para o 3D ----------
@@ -248,16 +248,15 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   const naFrente = (ang) => ang >= 345 || ang <= 195; // medial e lateral puros ficam nas bordas do desenho anterior
   // Pé (dorso): no desenho anterior do 2D, abaixo do tornozelo (y 556 a 610) fica o pé — de cima para baixo vai do
   // tornozelo aos dedos; da borda esquerda (medial) à direita (lateral) atravessa o dorso de um lado ao outro.
-  const Y_PE0 = 556, Y_PE1 = 610, Z_PE0 = 0.05, Z_PE1 = 1.88;
+  const Y_PE0 = 556, Y_PE1 = 610, Z_PE0 = 0.12, Z_PE1 = 1.6;
   function pontoPe(y, x) {
-    const z = lerp(Z_PE0, Z_PE1, clamp((y - Y_PE0) / (Y_PE1 - Y_PE0), 0, 1)), sp = peSecao(z), l = limA(y);
-    const c = clamp((l[0] - x) / (l[1] * (1 - MARGEM)), -0.95, 0.95), sn = Math.sqrt(1 - c * c); // c > 0: medial (borda esquerda)
-    return new T.Vector3(-SX * sp.w * c * 1.01, -4.3 + sp.h / 2 + (sp.h / 2) * sn * 1.01, z);
+    const z = lerp(Z_PE0, Z_PE1, clamp((y - Y_PE0) / (Y_PE1 - Y_PE0), 0, 1)), d = dorso(z), l = limA(y);
+    const c = clamp((x - l[0]) / (l[1] * (1 - MARGEM)), -0.9, 0.9); // c < 0: medial (borda esquerda)
+    return new T.Vector3(SX * (d.xc + c * d.w * .97), d.alt(c) + .004, z);
   }
   function descePe(P) {
-    const y = clamp(Y_PE0 + (P.z - Z_PE0) / (Z_PE1 - Z_PE0) * (Y_PE1 - Y_PE0), Y_PE0, Y_PE1), sp = peSecao(P.z), l = limA(y);
-    const c = clamp((-SX * P.x) / sp.w, -1, 1); // c > 0: medial
-    return [r1(l[0] - c * l[1] * (1 - MARGEM)), r1(y)];
+    const y = clamp(Y_PE0 + (P.z - Z_PE0) / (Z_PE1 - Z_PE0) * (Y_PE1 - Y_PE0), Y_PE0, Y_PE1), d = dorso(P.z), l = limA(y);
+    return [r1(l[0] + clamp((SX * P.x - d.xc) / (d.w * .97), -1, 1) * l[1] * (1 - MARGEM)), r1(y)];
   }
   // um ponto desenhado no mapa vira um ponto rente à pele
   function sobe(x, y, vista) {
@@ -309,8 +308,10 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   // veias "sob a pele": desenhadas depois da pele, levemente translúcidas; as do lado de lá da perna ficam apagadas
   // controle "Pele": 0 = pele opaca (só as varizes), 0,5 = aparecem as safenas, 1 = transparente (veias profundas)
   const suave = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const uSob = { value: 1 }; // 1 = veia vista através da pele (borda macia); 0 = pele transparente, veia nítida
   function camadas() {
-    const t = st.pele; mPele.uniforms.opac.value = 1 - 0.8 * t;
+    if (BRACO) { const dx = camP3.position.x - camP.alvoS.x, dz = camP3.position.z - camP.alvoS.z; mPele.uniforms.torax.value = 1 - ss(.45, .85, -SX * dx / (Math.hypot(dx, dz) || 1)); }
+    const t = st.pele; mPele.uniforms.opac.value = 1 - 0.97 * Math.pow(t, 2.1); uSob.value = 1 - 0.85 * suave(0.55, 0.95, t);
     const fator = { variz: 1, safena: 0.15 + 0.85 * suave(0, 0.5, t), profunda: suave(0.35, 0.9, t) };
     for (const m of gVeias.children) {
       if (!m.material || m.material.userData.op0 === undefined) continue;
@@ -324,7 +325,8 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
       if (m.userData.semFade) continue;
       mt.onBeforeCompile = (sh) => {
         sh.vertexShader = 'varying vec3 vMundoSP;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  vMundoSP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = 'varying vec3 vMundoSP;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  { vec2 d = normalize(vMundoSP.xz + vec2(1e-4)), cc = normalize(cameraPosition.xz + vec2(1e-4)); gl_FragColor.a *= mix(0.2, 0.9, smoothstep(-0.35, 0.45, dot(d, cc))); }');
+        sh.uniforms.uSob = uSob;
+        sh.fragmentShader = 'uniform float uSob; varying vec3 vMundoSP;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  { float nv = abs(dot(normalize(vNormal), normalize(vViewPosition))); gl_FragColor.a *= mix(1.0, smoothstep(0.02, 0.8, nv) * 0.92, uSob); }\n  { vec2 d = normalize(vMundoSP.xz + vec2(1e-4)), cc = normalize(cameraPosition.xz + vec2(1e-4)); gl_FragColor.a *= mix(0.2, 0.9, smoothstep(-0.35, 0.45, dot(d, cc))); }');
       };
       mt.needsUpdate = true;
     }
@@ -389,7 +391,8 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
     ];
   };
   // carótidas e vertebrais (lado direito; o esquerdo é o espelho, com a carótida comum esquerda nascendo do arco)
-  const V3 = (x, y, z) => new T.Vector3(x, y, z), ESP = (pts) => pts.map((p) => V3(-p.x, p.y, p.z));
+  // no pescoço, as coordenadas foram desenhadas num modelo estreito: V3 leva para a proporção do pescoço real
+  const V3 = CAROT ? (x, y, z) => new T.Vector3(x * 1.3, y > 0 ? y : y * .8, (z + .1) * 1.35 - .1) : (x, y, z) => new T.Vector3(x, y, z), ESP = (pts) => pts.map((p) => new T.Vector3(-p.x, p.y, p.z));
   const ROTA_ACID = [V3(-.38, .15, .14), V3(-.41, .4, .08), V3(-.43, .7, 0), V3(-.42, 1.0, -.06), V3(-.38, 1.25, -.08)];
   const ROTA_ACED = [V3(-.37, .17, .17), V3(-.33, .4, .26), V3(-.36, .65, .3), V3(-.42, .9, .28), V3(-.48, 1.15, .24)];
   const ROTA_AVD = [V3(-.55, -1.2, .02), V3(-.42, -.95, -.1), V3(-.27, -.6, -.2), V3(-.24, -.1, -.22), V3(-.24, .4, -.22), V3(-.25, .85, -.22), V3(-.38, 1.0, -.3), V3(-.2, 1.12, -.38), V3(-.08, 1.3, -.3)];
@@ -470,6 +473,8 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
     return out;
   }
   // tubo de raio variável (a estenose afina a artéria; o aneurisma dilata)
+  // variz de verdade não é um canudo: calibre irregular, com dilatações, e pontas que afinam
+  const calibreVariz = (r, k) => (u) => { const q = Math.sin(u * 31 + k * 1.7) * .16 + Math.sin(u * 13.3 + k * 2.9) * .2 + Math.sin(u * 57 + k) * .07, p = Math.min(1, Math.min(u, 1 - u) / .07 + .02); return r * (1.02 + q) * Math.sqrt(p); };
   function geoTubo(curva, rFn, nSeg, nRad) {
     const fr = curva.computeFrenetFrames(nSeg, false), pos = [], nor = [], idx = [], P = new T.Vector3(), n = new T.Vector3();
     for (let i = 0; i <= nSeg; i++) {
@@ -900,7 +905,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
     const cor = (h) => new T.Color(h).convertSRGBToLinear();
     const tuboRef = (pts, r, hex, camada, op) => { const k = cor(hex), m = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), Math.max(24, pts.length * 12), r, 14, false), new T.MeshStandardMaterial({ color: k, roughness: 0.5, emissive: k.clone().multiplyScalar(0.2), transparent: op !== undefined, opacity: op === undefined ? 1 : op })); m.userData.camada = camada; m.userData.semFade = true; gVeias.add(m); return m; };
     const osso = 0xe9dcc4, mOsso = () => new T.MeshStandardMaterial({ color: cor(osso), roughness: 0.7 });
-    const poe = (geo, x, y, z, camada = 'profunda') => { const m = new T.Mesh(geo, mOsso()); m.position.set(x, y, z); m.userData.camada = camada; m.userData.semFade = true; gVeias.add(m); return m; };
+    const poe = (geo, x, y, z, camada = 'profunda') => { const m = new T.Mesh(geo, mOsso()); m.position.copy(V3(x, y, z)); m.userData.camada = camada; m.userData.semFade = true; gVeias.add(m); return m; };
     // arco aórtico e ramos (referência, não editáveis)
     tuboRef([V3(-.2, -2.15, .2), V3(-.2, -1.92, .18), V3(-.08, -1.72, .1), V3(.18, -1.75, -.05), V3(.3, -1.95, -.25), V3(.3, -2.2, -.35)], .12, 0xb0333a, 'safena');
     tuboRef([V3(-.12, -1.75, .12), V3(-.22, -1.5, .12), V3(-.3, -1.27, .1)], .075, 0xb0333a, 'safena');
@@ -960,7 +965,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
       for (const q of t.pts) { if (u && Math.hypot(q[0] - u[0], q[1] - u[1]) < 2.5) continue; u = q; pts.push(sobe(q[0], q[1], t.vista)); }
       if (pts.length < 2) pts.push(pts[0].clone().add(new T.Vector3(0, 0.01, 0)));
       const cor = t.tipo === 'Tromboflebite Superficial' ? 0x6b7280 : 0xe23b3b;
-      const mt = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), pts.length * 6, RV[t.tipo] || .02, 7, false), new T.MeshStandardMaterial({ color: new T.Color(cor).convertSRGBToLinear(), roughness: 0.45, emissive: new T.Color(cor).convertSRGBToLinear().multiplyScalar(0.3) }));
+      const mt = new T.Mesh(geoTubo(new T.CatmullRomCurve3(pts), calibreVariz(RV[t.tipo] || .02, iTraco), Math.min(400, pts.length * 8), 10), new T.MeshStandardMaterial({ color: new T.Color(cor).convertSRGBToLinear(), roughness: 0.3, emissive: new T.Color(cor).convertSRGBToLinear().multiplyScalar(0.3) }));
       mt.userData.traco = iTraco; mt.userData.camada = 'variz'; gVeias.add(mt);
     });
     const qm = tab(T_GSV, 1.6);
@@ -979,7 +984,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   }
   const alvoMarca = new T.Mesh(new T.RingGeometry(.145, .16, 48), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false, side: T.DoubleSide }));
   alvoMarca.renderOrder = 5; alvoMarca.visible = false; cenaP.add(alvoMarca);
-  const CENTRO = AORTA ? new T.Vector3(0, 0.1, 0) : CAROT ? new T.Vector3(0, -0.1, 0.15) : BRACO ? new T.Vector3(-0.7 * SX, 0.1, 0.1) : new T.Vector3(0, 0.15, 0.2);
+  const CENTRO = AORTA ? new T.Vector3(0, 0.1, 0) : CAROT ? new T.Vector3(0, -0.1, 0.15) : BRACO ? new T.Vector3(-0.55 * SX, 0.05, 0.1) : new T.Vector3(0, -0.12, 0.2);
   const camP = { az: TRONCO ? 0.35 : -0.6, pol: 1.5, dist: AORTA ? 8 : CAROT ? 6.2 : 12.5, alvo: CENTRO.clone(), alvoS: CENTRO.clone(), azAlvo: null, polAlvo: Math.PI / 2 };
 
   // ---------- a veia (segmento com válvulas, por fora em corte e por dentro) ----------
@@ -1522,8 +1527,8 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   function naPele(e) {
     const m = ndc(e); vRaio.set(m[0], m[1]); raio3.setFromCamera(vRaio, camP3);
     const h = raio3.intersectObjects(PELES, false)[0];
-    if (h && h.object === PELES[1]) { // pé: vale o dorso, do tornozelo aos dedos
-      if (h.point.z < Z_PE0 - 0.1 || h.point.y < -4.3 + 0.04) return null;
+    if (h && h.object === PELES[1] && !(h.point.y > -3.75 && h.point.z < Z_PE0 + 0.12)) { // pé: vale o dorso, do tornozelo aos dedos
+      if (h.point.z < Z_PE0 - 0.05 || h.point.y < dorso(h.point.z).alt((SX * h.point.x - dorso(h.point.z).xc) / dorso(h.point.z).w) - 0.09) return null;
       const P = h.point.clone(); P.pe = true; return P;
     }
     if (!h || h.point.y < -3.8 || h.point.y > 4.25) return null;
@@ -1747,7 +1752,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
     tGerar2 = setTimeout(() => {
       if (!vivo) return;
       geraPerna(); st.pronto = true; st.nivel = 'perna'; alvoMarca.visible = false; ajusta();
-      camP.az = TRONCO ? 0.3 : BRACO ? 0.25 * SX : -0.6; camP.pol = 1.5; camP.alvo.copy(CENTRO); camP.dist = AORTA ? ((W / Hh < 0.85) ? 9.2 : 7.6) : CAROT ? ((W / Hh < 0.85) ? 7.6 : 6.4) : (W / Hh < 0.85) ? 12.4 : 12.2;
+      camP.az = TRONCO ? 0.3 : BRACO ? 0.25 * SX : -0.6; camP.pol = 1.5; camP.alvo.copy(CENTRO); camP.dist = AORTA ? ((W / Hh < 0.85) ? 9.2 : 7.6) : CAROT ? ((W / Hh < 0.85) ? 7.6 : 6.4) : 12.9;
       st.dil = alvoDilVeia(); atualizaParede(); pinta(); posiciona(false); ultimaFase = '';
       veu.style.opacity = '0'; st.trocando = false;
     }, 60);
@@ -1836,6 +1841,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
       const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
       for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); }
     });
+    if (cenaP.background && cenaP.background.dispose) cenaP.background.dispose();
     renderer.dispose();
     if (renderer.forceContextLoss) renderer.forceContextLoss();
   }
