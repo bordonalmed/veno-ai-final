@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { FiMic, FiMicOff, FiCheck, FiX, FiRotateCcw, FiTrash2, FiEdit2 } from "react-icons/fi";
 import { interpretarDitado, aplicarAcoes, descreverAcao, estadoNormal, NOME_VARIZ } from "../utils/ditadoMmiiVenoso";
 
-// Ditado por voz (versão de teste, MMII venoso). O reconhecimento de fala é o do próprio navegador
+// Ditado por voz (MMII venoso). O reconhecimento de fala é o do próprio navegador
 // (grátis, sem IA paga); a interpretação roda aqui, com o dicionário de ditadoMmiiVenoso.js.
 // Nada é aplicado sem o médico confirmar.
 const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
@@ -82,7 +82,7 @@ export default function DitadoVoz({ lado, ladoAtivo, estadoDoLado, onAplicar, on
   return (
     <div style={{ border: `1.5px solid ${cx.borda}`, borderRadius: 12, background: cx.fundo, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-        <div style={{ fontWeight: 800, fontSize: 13, color: cx.tinta }}>Ditar achados <span style={{ fontWeight: 700, fontSize: 10, color: "#fff", background: "#e67e22", borderRadius: 999, padding: "2px 7px", marginLeft: 4 }}>TESTE</span></div>
+        <div style={{ fontWeight: 800, fontSize: 13, color: cx.tinta }}>Ditar achados <span style={{ fontWeight: 700, fontSize: 10, color: "#fff", background: "#0eb8d0", borderRadius: 999, padding: "2px 7px", marginLeft: 4 }}>NOVO</span></div>
         {SR ? (
           <button type="button" onClick={falar} aria-pressed={ouvindo} style={{ ...botao(ouvindo ? "#c0392b" : cx.borda, true), minWidth: 110, justifyContent: "center" }}>
             {ouvindo ? <><FiMicOff /> Parar</> : <><FiMic /> Falar</>}
