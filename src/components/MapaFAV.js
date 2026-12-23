@@ -43,7 +43,7 @@ const CURVAS_ART = Object.fromEntries(ARTERIAS_DESENHO.map((n) => [n, criarCurva
 const CURVAS_VEI = Object.fromEntries(VEIAS_DESENHO.map((n) => [n, criarCurva(P(VEI[n].curvas[0]), VEI[n].half)]));
 // veias braquiais (pareadas, profundas): referência para a FAV braquiobraquial
 const CURVAS_BRAQUIAIS = VEI["Veias Braquiais"].curvas.map((pts) => criarCurva(P(pts), VEI["Veias Braquiais"].half));
-const ARCO_PALMAR = criarCurva(P([[76, 566], [80, 596], [92, 606], [104, 596], [108, 566]]), 1);
+const ARCO_PALMAR = criarCurva(P([[76, 566], [79, 604], [92, 618], [105, 604], [108, 566]]), 1);
 
 // Pontos de medida (coordenadas do desenho original, antes de P).
 const POS_SITIO = {

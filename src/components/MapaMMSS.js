@@ -45,7 +45,7 @@ export const Carregando3D = () => <div style={{ width: "100%", minHeight: 380, b
 // medial/linha média = direita). O braço esquerdo é o mesmo desenho espelhado.
 
 export const BRACO_W = 300;
-export const BRACO_H = 660;
+export const BRACO_H = 720; // o antebraço termina em 566; daí para baixo é a mão, na proporção real
 
 // As coordenadas abaixo foram traçadas num quadro de 0–300; X() as comprime um
 // pouco para a direita, abrindo uma margem do lado lateral para os rótulos.
@@ -54,9 +54,9 @@ export const P = (pts) => pts.map(([x, y]) => [X(x), y]);
 
 const CONTORNO = [
   [206, 0], [208, 30], [201, 52], [170, 63], [122, 71], [84, 79], [60, 92], [45, 116], [40, 146], [41, 190],
-  [44, 240], [47, 292], [47, 330], [45, 362], [44, 405], [46, 455], [51, 505], [56, 546], [58, 566], [50, 580],
-  [40, 594], [36, 610], [42, 622], [55, 617], [62, 608], [64, 632], [72, 652], [92, 658], [114, 653], [124, 634],
-  [128, 606], [126, 580], [121, 566], [124, 546], [131, 492], [136, 432], [139, 380], [141, 345], [143, 300], [144, 250],
+  [44, 240], [47, 292], [47, 330], [45, 362], [44, 405], [46, 455], [51, 505], [56, 546], [58, 566], [46, 586],
+  [36, 604], [32, 640], [36, 652], [48, 640], [52, 690], [62, 704], [84, 708], [110, 702], [122, 676],
+  [128, 630], [127, 598], [121, 566], [124, 546], [131, 492], [136, 432], [139, 380], [141, 345], [143, 300], [144, 250],
   [144, 200], [145, 166], [149, 150], [153, 190], [157, 240], [162, 270], [200, 276], [300, 280],
 ];
 export const SILHUETA_BRACO = catmullRom(P(CONTORNO), false) + " L 300,0 Z";
@@ -148,7 +148,7 @@ export function DesenhoMMSSArterial({ lado, arterias, onSelecionar, selecionada,
         {/* arco aórtico, carótida comum e arco palmar: só referência, não editáveis */}
         <Vaso d={fita(criarCurva(P([[300, 214], [288, 196], [276, 182]]), 6))} fill="#e8b4ae" sombra={false} />
         <Vaso d={fita(criarCurva(P(mirrored ? [[272, 176], [262, 120], [252, 60], [248, 0]] : [[262, 128], [256, 70], [250, 0]]), 3.6))} fill="#e8b4ae" sombra={false} />
-        <path d={linha(criarCurva(P([[76, 566], [80, 596], [92, 606], [104, 596], [108, 566]]), 1))} fill="none" stroke="#e8b4ae" strokeWidth={2} />
+        <path d={linha(criarCurva(P([[76, 566], [79, 604], [92, 618], [105, 604], [108, 566]]), 1))} fill="none" stroke="#e8b4ae" strokeWidth={2} />
         {nomes.map((nome) => {
           const g = geometriaArteria(nome, lado);
           const v = a[nome];

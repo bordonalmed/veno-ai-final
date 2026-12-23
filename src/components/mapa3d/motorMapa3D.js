@@ -66,7 +66,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
 
   const SISTOLE = 1.5, CICLO = 4.3, DUR_REFLUXO = 2.3, VMAX = 5.2;
   const peleR = $('peleR');
-  const st = { pele: peleR ? clamp(Number(peleR.value) / 100, 0, 1) : 0.5, nivel: 'perna', dil: 0, o: 0, t: 0, tc: 0, v: 0, pausado: false, doppler: false, externa: false, amostraY: null, arrastaGate: false, sel: 0, trocando: false, pronto: false, semZoomAte: 0 };
+  const st = { pele: peleR ? clamp(Number(peleR.value) / 100, 0, 1) : 0.5, nivel: 'perna', dil: 0, o: 0, t: 0, tc: 0, v: 0, pausado: false, externa: false, amostraY: null, arrastaGate: false, sel: 0, trocando: false, pronto: false, semZoomAte: 0 };
   function velocidade(tc, dil) {
     if (tc < SISTOLE) return Math.pow(Math.sin(Math.PI * tc / SISTOLE), 0.8);
     const tau = tc - SISTOLE, vN = tau < 0.22 ? -0.35 * Math.sin(Math.PI * tau / 0.22) : 0; let vR = 0;
@@ -1070,7 +1070,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   let sem = 99; const rnd = () => { sem = (sem * 16807) % 2147483647; return sem / 2147483647; };
   for (let i = 0; i < N; i++) { let x, z; do { x = rnd() * 2 - 1; z = rnd() * 2 - 1; } while (x * x + z * z > 0.9); pZ[i] = z; pA[i] = x / Math.sqrt(1 - z * z); pY[i] = (rnd() - 0.5) * L; for (let k = 0; k < 6; k++) pR[i * 6 + k] = rnd(); }
   const peca = new T.Object3D();
-  const corSangue = new T.Color(0xb3121f), corSobe = new T.Color(0x2f7fe0), corVolta = new T.Color(0xff4d4d), corAlvo = new T.Color();
+  const corSangue = new T.Color(0xb3121f), corAlvo = new T.Color();
   let dentroF = 0;
   function meiaLargura(y, zU, r) {
     const corda = r * Math.sqrt(Math.max(0, 1 - zU * zU)); let x = corda;
@@ -1669,7 +1669,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   ouvir(nPerna, 'click', () => irPara('perna')); ouvir(nVeia, 'click', () => irPara('veia')); ouvir(nDentro, 'click', () => irPara('dentro'));
   const bCor = $('bCor'), bPausa = $('bPausa');
   ouvir($('bNomes'), 'click', () => { st.nomes = !st.nomes; $('bNomes').setAttribute('aria-pressed', String(!!st.nomes)); });
-  ouvir(bCor, 'click', () => { if (ARTERIAL) { st.externa = !st.externa; bCor.setAttribute('aria-pressed', String(st.externa)); if (st.externa && st.nivel === 'dentro') irPara('veia'); return; } st.doppler = !st.doppler; bCor.setAttribute('aria-pressed', String(st.doppler)); });
+  if (bCor) ouvir(bCor, 'click', () => { st.externa = !st.externa; bCor.setAttribute('aria-pressed', String(st.externa)); if (st.externa && st.nivel === 'dentro') irPara('veia'); }); // só nas artérias
   function mostraPausa() {
     bPausa.innerHTML = st.pausado ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>';
     bPausa.setAttribute('aria-label', st.pausado ? 'Continuar animação' : 'Pausar animação'); bPausa.setAttribute('aria-pressed', String(st.pausado));
@@ -1798,7 +1798,6 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
   }, 0);
 
   // laço
-  const corTmp = new T.Color();
   let antes = performance.now();
   function quadro(agora) {
     if (!vivo) return;
@@ -1812,8 +1811,7 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
       for (const tb of TUBOS) {
         const v = ARTERIAL ? (tb.estado === 'ocl' ? 0 : vArt * RAPIDEZ_ART * (tb.estado === 'hipo' ? VEL_ART['Hipocinético'] : tb.estado === 'hiper' ? VEL_ART['Hipercinético'] : tb.estado === 'esten' ? 2 : 1)) : tb.estado === 'ruim' ? vRuim : tb.estado === 'trombo' || tb.estado === 'ausente' ? 0 : tb.estado === 'recan' || tb.estado === 'parcial' ? vOk * 0.45 : vOk;
         if (tb.tex) tb.tex.offset.x -= v * (tb.sentido || 1) * dtA * 4.2;
-        if (!ARTERIAL && st.doppler && tb.estado !== 'trombo' && tb.estado !== 'ausente') { corTmp.copy(v < -0.02 ? COR3.ruim : COR3.ok); tb.mat.color.lerp(corTmp, 0.18); }
-        else tb.mat.color.lerp(tb.corFixa || COR3[tb.estado], 0.18);
+        tb.mat.color.lerp(tb.corFixa || COR3[tb.estado], 0.18);
         tb.mat.emissive.copy(tb.mat.color).multiplyScalar(tb.estado === 'ruim' ? 0.3 + 0.55 * Math.max(0, -v) : 0.3);
       }
       posiciona(true);
@@ -1837,8 +1835,8 @@ export function iniciarMapa3D(raiz, exame, ladoMembro, opcoes = {}) {
       const alvoO = e === 'trombo' ? 0.25 : (st.tc < SISTOLE - 0.05 ? 1 : 0); st.o += (alvoO - st.o) * (1 - Math.exp(-dtA * (alvoO ? 14 : 11)));
       for (const f of folhetos) if (f.m.visible) atualizaFolheto(f);
       atualizaCelulas(dtA);
-      if (junc.on) { const rf = 1.02 * (1 + 0.32 * st.dil); for (let i = 0; i < 8; i++) furo[i].constant = -rf; atualizaCelulasJunc(dtA); mCel2.color.lerp(st.doppler ? corSobe : corSangue, 0.2); mProfV.opacity = 0.07 * (1 - dentroF); }
-      if (e === 'trombo') corAlvo.setHex(0x4a0d14); else if (st.doppler) corAlvo.copy(st.v < -0.02 ? corVolta : corSobe); else corAlvo.copy(corSangue);
+      if (junc.on) { const rf = 1.02 * (1 + 0.32 * st.dil); for (let i = 0; i < 8; i++) furo[i].constant = -rf; atualizaCelulasJunc(dtA); mCel2.color.lerp(corSangue, 0.2); mProfV.opacity = 0.07 * (1 - dentroF); }
+      if (e === 'trombo') corAlvo.setHex(0x4a0d14); else corAlvo.copy(corSangue);
       mCel.color.lerp(corAlvo, 0.2);
       if (BRACO) { coagulo.visible = e === 'parcial' || e === 'trombo'; if (e === 'parcial') { coagulo.scale.set(0.5, 4.2, 0.72); coagulo.position.set(0.5, 0, 0); } else { coagulo.scale.set(1.02, 6.5, 1.02); coagulo.position.set(0, 0, 0); } }
       posiciona(true);
